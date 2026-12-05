@@ -383,3 +383,30 @@ func TestMissingDownloadLinksFailBeforeStorage(t *testing.T) {
 		}
 	}
 }
+
+func TestPNGPanicRemovesEarlierPages(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	t.Setenv("TMP", dir)
+	c, _, _ := client(t, porttest.OK(`"pngPageVOList":[{"pageNo":1,"url":"https://storage.invalid/1"},{"pageNo":2,"url":"https://storage.invalid/2"}]`),
+		porttest.Step{Response: port.Response{Status: 200, Body: []byte("\x89PNG\r\n\x1a\n")}},
+		porttest.Step{Run: func(_ context.Context, r port.Request) (port.Response, error) {
+			r.Progress(1, 2)
+			return port.Response{}, errors.New("expected the callback to panic")
+		}})
+	func() {
+		defer func() {
+			if got := recover(); got != "second page" {
+				t.Fatalf("callback panic = %v", got)
+			}
+		}()
+		_, _ = c.PNGs(t.Context(), 1, func(done, _ int64) {
+			if done > pageShare {
+				panic("second page")
+			}
+		})
+	}()
+	if files, err := os.ReadDir(dir); err != nil || len(files) != 0 {
+		t.Fatalf("files after panic = %v, %v", files, err)
+	}
+}

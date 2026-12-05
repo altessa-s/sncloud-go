@@ -111,3 +111,26 @@ func TestExpiryAndLogoutUseStoredClaimWithinMargin(t *testing.T) {
 		}
 	}
 }
+
+func TestAuthenticatedReadObservesExternalLogout(t *testing.T) {
+	s, _, store := setup()
+	token := "x." + base64.RawURLEncoding.EncodeToString([]byte(`{"exp":4000}`)) + ".x"
+	if err := store.Keep(token, domain.AccessToken); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AccessToken(nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Discard(domain.AccessToken); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AccessToken(nil); !errors.Is(err, domain.ErrNotLoggedIn) {
+		t.Fatalf("authenticated read = %v", err)
+	}
+	if ok, err := s.IsLoggedIn(); ok || err != nil {
+		t.Errorf("IsLoggedIn = %t, %v", ok, err)
+	}
+	if expiry, err := s.Expiry(); expiry != nil || err != nil {
+		t.Errorf("Expiry = %v, %v", expiry, err)
+	}
+}

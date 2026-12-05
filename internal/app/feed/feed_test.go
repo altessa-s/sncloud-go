@@ -346,3 +346,15 @@ func TestWatchReconnectsAndStopsOnTerminalError(t *testing.T) {
 		t.Fatal("expected Watch socket closed on break")
 	}
 }
+
+func TestAnnouncementEnvelope(t *testing.T) {
+	change, err := parseAnnouncement(eventTasks, " \n\t"+`{"code":"200","data":[]}`)
+	if err != nil || change == nil || change.Type != domain.ChangeTasks {
+		t.Errorf("whitespace-prefixed announcement = %+v, %v", change, err)
+	}
+	for _, body := range []string{`{"code":`, `{"code":"200","msg":{}}`, `{"msg":"token"}`} {
+		if _, err := parseAnnouncement(eventTasks, body); !errors.Is(err, domain.ErrMalformedResponse) {
+			t.Errorf("parseAnnouncement(%q) = %v", body, err)
+		}
+	}
+}

@@ -104,12 +104,7 @@ func (t *Task) UnmarshalJSON(b []byte) error {
 	if raw, ok := row["scheduleRecurTask"]; ok && len(raw) > 0 {
 		var marked []Marked[TaskOccurrence]
 		if json.Unmarshal(raw, &marked) == nil {
-			occ = make([]TaskOccurrence, 0, len(marked))
-			for _, m := range marked {
-				if !m.Deleted {
-					occ = append(occ, m.Value)
-				}
-			}
+			occ = LiveValues(marked)
 		}
 	}
 	*t = Task{

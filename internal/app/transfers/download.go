@@ -49,10 +49,7 @@ func (t *Transfers) Fetch(ctx context.Context, target string, limit int64, md5 s
 		}
 		err = accepted(r, target, t.clock.Now())
 		if err == nil {
-			err = checkSize(r.File, limit)
-		}
-		if err == nil && span != nil {
-			err = served(*span, r)
+			err = verifyDownload(r, limit, span)
 		}
 		if err != nil {
 			_ = os.Remove(r.File) // Best-effort cleanup; preserve the transfer or integrity result.
@@ -78,20 +75,23 @@ func (t *Transfers) Fetch(ctx context.Context, target string, limit int64, md5 s
 	return file, nil
 }
 
-// checkSize also enforces a declared zero size, which the transport treats as unspecified.
-func checkSize(file string, limit int64) error {
-	info, err := os.Stat(file)
+// verifyDownload uses the same on-disk size for the ceiling and the served range.
+func verifyDownload(r port.Response, limit int64, want *ByteRange) error {
+	info, err := os.Stat(r.File)
 	if err != nil {
 		return err
 	}
-	if info.Size() > limit {
-		return &domain.OversizedResponseError{Bytes: info.Size(), Limit: limit}
+	size := info.Size()
+	if size > limit {
+		return &domain.OversizedResponseError{Bytes: size, Limit: limit}
 	}
-	return nil
-}
 
-// served rejects ignored ranges and short responses except at the declared end of file.
-func served(want ByteRange, r port.Response) error {
+	if want == nil {
+		if r.Status == statusPartialContent {
+			return malformed("full download answered with partial content")
+		}
+		return nil
+	}
 	if r.Status != statusPartialContent {
 		return malformed("range request did not answer 206")
 	}
@@ -99,11 +99,7 @@ func served(want ByteRange, r port.Response) error {
 	if !ok {
 		return malformed("missing or invalid Content-Range")
 	}
-	info, err := os.Stat(r.File)
-	if err != nil {
-		return err
-	}
-	if first != want.First || last > want.Last || (last != want.Last && last != total-1) || info.Size() != last-first+1 {
+	if first != want.First || last > want.Last || (last != want.Last && last != total-1) || size != last-first+1 {
 		return malformed("served range does not match requested bytes")
 	}
 	return nil

@@ -71,7 +71,7 @@ func (c *Client) convertedPages(ctx context.Context, id domain.FileID) ([]pngPag
 }
 
 // PNGs returns page-ordered temporary PNG files. Any failure removes all pages.
-func (c *Client) PNGs(ctx context.Context, id domain.FileID, p port.Progress) (files []string, err error) {
+func (c *Client) PNGs(ctx context.Context, id domain.FileID, p port.Progress) (result []string, err error) {
 	pages, err := c.convertedPages(ctx, id)
 	if err != nil {
 		return nil, err
@@ -88,15 +88,15 @@ func (c *Client) PNGs(ctx context.Context, id domain.FileID, p port.Progress) (f
 		}
 		return 0
 	})
+	files := make([]string, 0, len(pages))
+	// Until the entire export returns, earlier pages still belong to us.
 	defer func() {
-		if err != nil {
+		if result == nil {
 			for _, file := range files {
 				_ = os.Remove(file) // Best-effort cleanup; preserve the transfer or integrity result.
 			}
-			files = nil
 		}
 	}()
-	files = make([]string, 0, len(pages))
 	for i, page := range pages {
 		var file string
 		file, err = c.bytes.Fetch(ctx, transfers.ServedFrom(page.URL, c.host), transfers.DownloadLimit, "", nil, func(done, total int64) {
@@ -109,11 +109,11 @@ func (c *Client) PNGs(ctx context.Context, id domain.FileID, p port.Progress) (f
 			}
 		})
 		if err != nil {
-			return files, err
+			return nil, err
 		}
 		files = append(files, file)
 		if err = checkPNG(file); err != nil {
-			return files, err
+			return nil, err
 		}
 	}
 	return files, nil

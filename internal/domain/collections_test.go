@@ -24,3 +24,14 @@ func TestUniqueLastAndMarked(t *testing.T) {
 		t.Fatal(row, err)
 	}
 }
+
+func BenchmarkMarkedTaskList(b *testing.B) {
+	data := []byte(`{"taskListId":"a1","title":"Synthetic list","lastModified":1000,"createTime":500,"isDeleted":"N","sort":3}`)
+	b.ReportAllocs()
+	for b.Loop() {
+		var row Marked[TaskList]
+		if err := row.UnmarshalJSON(data); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

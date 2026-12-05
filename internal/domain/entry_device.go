@@ -88,16 +88,20 @@ type SpaceUsage struct {
 // UnmarshalJSON reads optional allocation without requiring it for usage.
 func (s *SpaceUsage) UnmarshalJSON(b []byte) error {
 	var w struct {
-		Used       WireInt64      `json:"used"`
+		Used       *WireInt64     `json:"used"`
 		Allocation jsontext.Value `json:"allocationVO"`
 	}
 	if err := json.Unmarshal(b, &w); err != nil {
 		return err
 	}
+	if w.Used == nil {
+		return &MalformedResponseError{What: "space usage missing used bytes"}
+	}
+
 	var a struct {
 		Allocated jsontext.Value `json:"allocated"`
 	}
 	_ = json.Unmarshal(w.Allocation, &a) // Optional allocation; unsupported shapes leave the total unknown.
-	*s = SpaceUsage{Used: int64(w.Used), Allocated: Integer(a.Allocated)}
+	*s = SpaceUsage{Used: int64(*w.Used), Allocated: Integer(a.Allocated)}
 	return nil
 }

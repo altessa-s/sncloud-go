@@ -24,13 +24,7 @@ func (c *Client) groups(ctx context.Context, pin *domain.CredentialPin) ([]domai
 		return nil, err
 	}
 	rows = domain.UniqueLast(rows, func(r domain.Marked[domain.DigestGroup]) domain.DigestID { return r.Value.ID })
-	groups := make([]domain.DigestGroup, 0, len(rows))
-	for _, r := range rows {
-		if !r.Deleted {
-			groups = append(groups, r.Value)
-		}
-	}
-	return groups, nil
+	return domain.LiveValues(rows), nil
 }
 
 // CreateGroup creates a digest group with the tablet's md5(uniqueIdentifier+name)

@@ -5,6 +5,7 @@
 package digests
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/altessa-s/sncloud-go/internal/domain"
@@ -29,5 +30,18 @@ func TestLaterDigestDeletionWins(t *testing.T) {
 				t.Fatalf("digests=%+v, %v", got, err)
 			}
 		}
+	}
+}
+
+func TestUpdateRejectsUnrequestedDigest(t *testing.T) {
+	tr := &porttest.Transport{Steps: []porttest.Step{
+		porttest.OK(`"summaryDOList":[{"id":2,"content":"other digest"}]`),
+		porttest.OK(""),
+	}}
+	c, _, _ := newTestDigestClient(domain.Official(), tr)
+	comment := "edited"
+	err := c.Update(t.Context(), 1, domain.DigestDraft{Comment: &comment})
+	if !errors.Is(err, domain.ErrMalformedResponse) || len(tr.Calls()) != 1 {
+		t.Fatalf("Update = %v, calls = %d", err, len(tr.Calls()))
 	}
 }

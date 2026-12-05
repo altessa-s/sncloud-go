@@ -59,6 +59,7 @@ func TestFetchChecksAndCleanup(t *testing.T) {
 		{"tooLarge", port.Response{Status: 200, Body: []byte("hello")}, "", nil, 4, domain.ErrOversizedResponse},
 		{"empty", port.Response{Status: 200}, "", nil, 0, nil},
 		{"zeroCeiling", port.Response{Status: 200, Body: []byte("x")}, "", nil, 0, domain.ErrOversizedResponse},
+		{"unsolicitedRange", port.Response{Status: 206, Header: port.Header{"Content-Range": {"bytes 0-1/5"}}, Body: []byte("he")}, "", nil, 5, domain.ErrMalformedResponse},
 		{"range", port.Response{Status: 206, Header: port.Header{"Content-Range": {"bytes 1-3/5"}}, Body: []byte("ell")}, "wrong", &ByteRange{First: 1, Last: 3}, 5, nil},
 		{"shortEOF", port.Response{Status: 206, Header: port.Header{"Content-Range": {"bytes 1-4/5"}}, Body: []byte("ello")}, "", &ByteRange{First: 1, Last: 99}, 5, nil},
 		{"ignoredRange", port.Response{Status: 200, Body: []byte("ell")}, "", &ByteRange{First: 1, Last: 3}, 5, domain.ErrMalformedResponse},
@@ -112,10 +113,10 @@ func TestContentRange(t *testing.T) {
 			t.Fatal(s)
 		}
 	}
-	if checkSize("/absent", 0) == nil {
+	if verifyDownload(port.Response{File: "/absent"}, 0, nil) == nil {
 		t.Fatal("missing file")
 	}
-	if served(ByteRange{First: 0, Last: 0}, port.Response{Status: 206, Header: port.Header{"Content-Range": {"bytes 0-0/1"}}, File: "/absent"}) == nil {
+	if verifyDownload(port.Response{Status: 206, Header: port.Header{"Content-Range": {"bytes 0-0/1"}}, File: "/absent"}, 1, &ByteRange{First: 0, Last: 0}) == nil {
 		t.Fatal("missing range file")
 	}
 }
@@ -469,5 +470,29 @@ func TestMultipartNamespaceErrorAndBareUploads(t *testing.T) {
 	}
 	if len(calls) != 4 || calls[len(calls)-1].Method != "DELETE" {
 		t.Error("no abort", calls)
+	}
+}
+
+func TestMultipartPanicAbortsUpload(t *testing.T) {
+	tr, record := transfer(
+		porttest.Step{Response: port.Response{Status: 200, Body: []byte("<InitiateMultipartUploadResult><UploadId>id</UploadId></InitiateMultipartUploadResult>")}},
+		porttest.Step{Response: port.Response{Status: 204}},
+	)
+	signer := func(_ context.Context, req SigningRequest) (Signature, error) {
+		if req.Method == "PUT" {
+			panic("part signing")
+		}
+		return Signature{}, nil
+	}
+	func() {
+		defer func() {
+			if got := recover(); got != "part signing" {
+				t.Fatalf("signer panic = %v", got)
+			}
+		}()
+		_ = tr.multipart(t.Context(), Original{Size: 1}, "https://storage.invalid/key", "key", signer, nil)
+	}()
+	if calls := record.Calls(); len(calls) != 2 || calls[1].Method != "DELETE" || !strings.HasSuffix(calls[1].URL, "?uploadId=id") {
+		t.Fatalf("expected abort after initiation, got %v", calls)
 	}
 }
