@@ -28,7 +28,8 @@ optional progress callback. Use `DownloadLimit` when the size is unknown.
 `ServedFrom` repairs `/api/oss/` URLs behind private-cloud proxies. `Fetch`
 returns a temporary filename owned by its caller; remove it after use. It
 removes failed downloads itself. A range is checked against the 206 status,
-Content-Range, and actual size, instead of the full-file MD5.
+Content-Range, and actual size, instead of the full-file MD5. A full download
+answered with 206 is rejected as malformed.
 
 Callbacks run synchronously with transfers and may run again on a retry.
 They must not block indefinitely. Form progress excludes MIME framing;
