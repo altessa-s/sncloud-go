@@ -66,3 +66,22 @@ func TestNonfiniteJitter(t *testing.T) {
 	}
 
 }
+
+func TestRetryDurationCeiling(t *testing.T) {
+	p := DefaultRetryPolicy()
+	// This integer rounds up when represented as a float64.
+	p.MaxDelay = 1<<60 - 1
+	hint := float64(1e20)
+	for _, after := range []*float64{nil, &hint} {
+		if got := p.Delay(100, after, 1); got != p.MaxDelay {
+			t.Errorf("delay = %d, want %d", got, p.MaxDelay)
+		}
+	}
+	if got := p.Delay(math.MinInt, nil, 0); got != p.BaseDelay {
+		t.Errorf("delay before first retry = %v", got)
+	}
+	zero := 0.0
+	if got := p.Delay(2, &zero, 0); got != p.BaseDelay {
+		t.Errorf("zero Retry-After = %v", got)
+	}
+}

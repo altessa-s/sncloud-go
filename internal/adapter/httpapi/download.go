@@ -66,7 +66,8 @@ func (t *Transport) Download(ctx context.Context, r port.Request) (out port.Resp
 		if err == nil {
 			err = closeErr
 		}
-		if err != nil {
+		if err != nil || out.File == "" {
+			out.File = ""
 			// Cleanup is best effort; preserve the transfer or close failure.
 			_ = os.Remove(f.Name())
 		}
@@ -76,9 +77,9 @@ func (t *Transport) Download(ctx context.Context, r port.Request) (out port.Resp
 		total:  resp.ContentLength,
 		report: r.Progress,
 	}
-	n, err := io.Copy(f, reader)
+	n, err := copyDownload(ctx, f, reader)
 	if err != nil {
-		return out, neterr.Classify(ctx, err)
+		return out, err
 	}
 	if n > limit {
 		return out, &domain.OversizedResponseError{Bytes: n, Limit: limit}
@@ -86,7 +87,26 @@ func (t *Transport) Download(ctx context.Context, r port.Request) (out port.Resp
 	if resp.ContentLength >= 0 && n != resp.ContentLength {
 		return out, neterr.Classify(ctx, io.ErrUnexpectedEOF)
 	}
-	out.File = f.Name()
 	t.log(ctx, "receive file", req, resp.StatusCode, resp.Header, nil)
+	// Transfer ownership only on normal completion, including callback returns.
+	out.File = f.Name()
 	return out, nil
+}
+
+func copyDownload(ctx context.Context, dst io.Writer, src io.Reader) (int64, error) {
+	return io.Copy(dst, downloadBody{ctx: ctx, src: src})
+}
+
+// Only errors from reading the response describe a network failure.
+type downloadBody struct {
+	ctx context.Context
+	src io.Reader
+}
+
+func (b downloadBody) Read(p []byte) (int, error) {
+	n, err := b.src.Read(p)
+	if err != nil && err != io.EOF {
+		err = neterr.Classify(b.ctx, err)
+	}
+	return n, err
 }

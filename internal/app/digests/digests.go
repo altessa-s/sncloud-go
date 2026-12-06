@@ -21,13 +21,7 @@ func (c *Client) List(ctx context.Context, groupIdentifier string) ([]domain.Dig
 		return nil, err
 	}
 	rows = domain.UniqueLast(rows, func(r domain.Marked[domain.Digest]) domain.DigestID { return r.Value.ID })
-	out := make([]domain.Digest, 0, len(rows))
-	for _, r := range rows {
-		if !r.Deleted {
-			out = append(out, r.Value)
-		}
-	}
-	return out, nil
+	return domain.LiveValues(rows), nil
 }
 
 // ByID returns the non-deleted digests matching ids. An empty slice returns
@@ -46,6 +40,16 @@ func (c *Client) byID(ctx context.Context, ids []domain.DigestID, pin *domain.Cr
 	}
 	if ans.SummaryDOList == nil {
 		return []domain.Digest{}, nil
+	}
+	// Updates use the returned row to calculate the fingerprint of the requested digest.
+	requested := make(map[domain.DigestID]struct{}, len(ids))
+	for _, id := range ids {
+		requested[id] = struct{}{}
+	}
+	for i := range ans.SummaryDOList {
+		if _, ok := requested[ans.SummaryDOList[i].ID]; !ok {
+			return nil, &domain.MalformedResponseError{What: "digest lookup returned an unrequested identifier"}
+		}
 	}
 	return ans.SummaryDOList, nil
 }

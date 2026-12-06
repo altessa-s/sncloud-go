@@ -99,3 +99,38 @@ func TestCeilingRule(t *testing.T) {
 		}
 	}
 }
+
+func TestDownloadWriteErrorStaysLocal(t *testing.T) {
+	// A read-only file gives a deterministic write failure on every platform.
+	dst, err := os.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dst.Close()
+
+	_, err = copyDownload(t.Context(), dst, strings.NewReader("synthetic"))
+	if _, ok := errors.AsType[*os.PathError](err); !ok || errors.Is(err, domain.ErrTransport) {
+		t.Fatalf("destination write = %v", err)
+	}
+}
+
+func TestDownloadPanicRemovesDestination(t *testing.T) {
+	dest := filepath.Join(t.TempDir(), "download")
+	tr := newTestTransport(t, Config{RoundTripper: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, ContentLength: 1, Body: io.NopCloser(strings.NewReader("x"))}, nil
+	})})
+	func() {
+		defer func() {
+			if got := recover(); got != "progress" {
+				t.Fatalf("callback panic = %v", got)
+			}
+		}()
+		_, _ = tr.Download(t.Context(), port.Request{
+			URL: "https://synthetic.invalid", Dest: dest,
+			Progress: func(int64, int64) { panic("progress") },
+		})
+	}()
+	if _, err := os.Stat(dest); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("partial file survived callback panic: %v", err)
+	}
+}

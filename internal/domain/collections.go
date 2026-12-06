@@ -37,14 +37,27 @@ func (m *Marked[T]) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &value); err != nil {
 		return err
 	}
-	var row map[string]jsontext.Value
+	var row struct {
+		Deleted jsontext.Value `json:"isDeleted"`
+	}
 	if err := json.Unmarshal(b, &row); err != nil {
 		return err
 	}
 	m.Value = value
 	m.Deleted = false
-	if f := Flag(row["isDeleted"]); f != nil {
+	if f := Flag(row.Deleted); f != nil {
 		m.Deleted = *f
 	}
 	return nil
+}
+
+// LiveValues returns the surviving rows in their original order.
+func LiveValues[T any](rows []Marked[T]) []T {
+	out := make([]T, 0, len(rows))
+	for i := range rows {
+		if !rows[i].Deleted {
+			out = append(out, rows[i].Value)
+		}
+	}
+	return out
 }

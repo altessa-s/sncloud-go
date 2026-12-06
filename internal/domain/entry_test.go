@@ -110,3 +110,15 @@ func TestEntriesRequireIdentifiersAndWebNames(t *testing.T) {
 		t.Fatal("missing filename accepted")
 	}
 }
+
+func TestSpaceUsageRequiresUsedBytes(t *testing.T) {
+	var usage SpaceUsage
+	for _, raw := range []string{`{}`, `{"used":null}`} {
+		if err := json.Unmarshal([]byte(raw), &usage); err == nil {
+			t.Errorf("accepted missing usage in %s", raw)
+		}
+	}
+	if err := json.Unmarshal([]byte(`{"used":0}`), &usage); err != nil || usage.Used != 0 || usage.Allocated != nil {
+		t.Errorf("explicit zero usage = %+v, %v", usage, err)
+	}
+}

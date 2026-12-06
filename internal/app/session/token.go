@@ -39,6 +39,8 @@ func (s *Session) accessToken(expected *domain.CredentialPin) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// Remember what this authenticated read observed, including an external logout.
+	s.cached = token
 	if token == "" {
 		return "", domain.ErrNotLoggedIn
 	}
@@ -51,7 +53,6 @@ func (s *Session) accessToken(expected *domain.CredentialPin) (string, error) {
 		s.cached = ""
 		return "", errors.Join(domain.ErrSessionExpired, err)
 	}
-	s.cached = token
 	return token, nil
 }
 

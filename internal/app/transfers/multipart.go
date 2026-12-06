@@ -85,15 +85,21 @@ func (t *Transfers) multipart(ctx context.Context, o Original, target, key strin
 		return malformed("S3 named no upload")
 	}
 	id := initiation.ID
-	err = t.parts(ctx, o, target, key, id, signer, p)
-	if err != nil {
+	completed := false
+	defer func() {
+		if completed {
+			return
+		}
 		// Unfinished parts remain billable. Cancellation must not prevent abort,
 		// but a separate deadline keeps cleanup from blocking the caller forever.
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
 		defer cancel()
 		// Abort is best effort: its failure must not hide the original upload error.
 		_, _ = t.s3(cleanup, target, SigningRequest{Method: "DELETE", Key: key, Params: map[string]string{uploadIDParam: id}}, signer, "", nil, nil, true)
-	}
+	}()
+
+	err = t.parts(ctx, o, target, key, id, signer, p)
+	completed = err == nil
 	return err
 }
 

@@ -64,14 +64,19 @@ func (p RetryPolicy) ShouldRetry(err error, changes bool) bool {
 // Attempt is the one-based attempt number; random is in [-1,1].
 // Server waits get no jitter and are clamped before duration conversion.
 func (p RetryPolicy) Delay(attempt int, after *float64, random float64) time.Duration {
-	ceiling := math.Max(0, float64(p.MaxDelay))
-	if after != nil && *after > 0 && !math.IsInf(*after, 0) && !math.IsNaN(*after) {
-		return time.Duration(math.Min(*after*float64(time.Second), ceiling))
+	ceiling := max(0, p.MaxDelay)
+	var n float64
+	if after != nil && *after > 0 && !math.IsInf(*after, 0) {
+		n = *after * float64(time.Second)
+	} else {
+		exponent := max(attempt, firstRetryAttempt) - firstRetryAttempt
+		n = math.Min(float64(p.BaseDelay)*math.Pow(p.Multiplier, float64(exponent)), float64(ceiling))
+		n += n * p.Jitter * random
 	}
-	n := math.Min(float64(p.BaseDelay)*math.Pow(p.Multiplier, float64(max(0, attempt-firstRetryAttempt))), ceiling)
-	n += n * p.Jitter * random
-	if math.IsNaN(n) || math.IsInf(n, 0) {
-		n = ceiling
+
+	// Large durations can round up in float64, even beyond the int64 range.
+	if math.IsNaN(n) || math.IsInf(n, 0) || n >= float64(ceiling) {
+		return ceiling
 	}
-	return time.Duration(math.Min(math.Max(n, 0), ceiling))
+	return time.Duration(max(n, 0))
 }

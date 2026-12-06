@@ -151,16 +151,17 @@ func parseAnnouncement(name, arg string) (*domain.Change, error) {
 	if name != eventFiles && name != eventTasks && name != eventDigests {
 		return nil, nil //nolint:nilnil // nil *Change signals an unannounced/heartbeat event.
 	}
+	arg = strings.TrimLeft(arg, " \t\r\n")
 	if !strings.HasPrefix(arg, "{") {
 		return nil, nil //nolint:nilnil // non-JSON string args like "true" or "Received" carry no change.
 	}
 	data := []byte(arg)
 	var env eventEnvelope
-	_ = json.Unmarshal(data, &env)
-	var code string
-	if env.Code != nil {
-		code = *env.Code
+	// Only a valid refusal may invalidate the session.
+	if err := json.Unmarshal(data, &env); err != nil || env.Code == nil || *env.Code == "" {
+		return nil, &domain.MalformedResponseError{What: "invalid announcement envelope"}
 	}
+	code := *env.Code
 	if code != codeOK {
 		var msg string
 		if env.Msg != nil {

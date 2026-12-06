@@ -324,3 +324,26 @@ func TestListsCRUDDeduplicationOccurrencesAndErrors(t *testing.T) {
 		t.Fatalf("expected ErrNotLoggedIn after invalidation, got %v", err)
 	}
 }
+
+type forgetAfterHeaders struct {
+	Session
+	channel port.Channel
+}
+
+func (s forgetAfterHeaders) AppHeaders(token string, withChannel bool) (port.Header, error) {
+	h, err := s.Session.AppHeaders(token, withChannel)
+	s.channel.Forget()
+	return h, err
+}
+
+func TestTaskMutationStaysInInitiatingConversation(t *testing.T) {
+	tr := &porttest.Transport{Steps: []porttest.Step{porttest.OK("")}}
+	client, _ := newTestTaskClient(tr)
+	client.session = forgetAfterHeaders{Session: client.session, channel: client.channel}
+	if err := client.Delete(t.Context(), "a1"); !errors.Is(err, domain.ErrNotLoggedIn) {
+		t.Errorf("Delete = %v", err)
+	}
+	if len(tr.Calls()) != 0 {
+		t.Fatal("stale mutation reached the transport")
+	}
+}

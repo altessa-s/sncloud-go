@@ -73,11 +73,13 @@ func (c *Client) call(ctx context.Context, path, method string, body any, change
 }
 
 func (c *Client) callPinned(ctx context.Context, path, method string, body any, changes bool, pin *domain.CredentialPin, out any) error {
+	// A logout during header construction must invalidate this request before dispatch.
+	epoch := c.channel.Epoch()
 	token, headers, err := c.credentials(pin)
 	if err != nil {
 		return err
 	}
-	req := port.Call{Path: path, Method: method, Token: token, Changes: changes, Header: headers, Body: body}
+	req := port.Call{Path: path, Method: method, Epoch: &epoch, Token: token, Changes: changes, Header: headers, Body: body}
 	if err := c.channel.Call(ctx, req, out); err != nil {
 		if errors.Is(err, domain.ErrSessionExpired) {
 			c.session.Invalidate(token)
@@ -124,13 +126,7 @@ func fetchPaged[T any, Ans pagedRows[T]](c *Client, ctx context.Context, path st
 			// Concurrent edits move a modified item to a later page; keeping the
 			// last occurrence retains its freshest state.
 			all = domain.UniqueLast(all, func(r domain.Marked[T]) string { return zero.itemID(r.Value) })
-			out := make([]T, 0, len(all))
-			for _, r := range all {
-				if !r.Deleted {
-					out = append(out, r.Value)
-				}
-			}
-			return out, nil
+			return domain.LiveValues(all), nil
 		}
 		if _, dup := seen[*next]; dup {
 			return nil, &domain.MalformedResponseError{What: fmt.Sprintf("the to-do listing named page %s twice", *next)}
