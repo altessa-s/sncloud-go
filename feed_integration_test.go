@@ -74,14 +74,14 @@ func TestFeedBothCloudFlavors(t *testing.T) {
 				select {
 				case clock.ticks <- struct{}{}:
 				case <-ctx.Done():
-					t.Fatal(ctx.Err())
+					t.Fatalf("waiting to release a heartbeat for %v: %v", want, ctx.Err())
 				}
 				for {
 					var ev feedResult
 					select {
 					case ev = <-events:
 					case <-ctx.Done():
-						t.Fatal(ctx.Err())
+						t.Fatalf("waiting for %v: %v; delivered before it: %+v", want, ctx.Err(), delivered)
 					}
 					if ev.err != nil {
 						t.Fatal(ev.err)

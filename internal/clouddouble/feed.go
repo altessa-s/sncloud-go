@@ -75,7 +75,11 @@ func (c *Cloud) serveSocketIO(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	_ = conn.Write(ctx, websocket.MessageText, []byte(`0{"sid":"synthetic-sid","upgrades":["websocket"],"pingInterval":5000,"pingTimeout":25000}`))
-	_ = conn.Write(ctx, websocket.MessageText, []byte("40"))
+	// "40" tells the client it is connected, and the client takes that as
+	// subscribed: a refusal follows it, and an accepted socket sends it only
+	// once it is a subscriber, so that no change made after the client saw
+	// it misses this socket's queues.
+	connected := func() { _ = conn.Write(ctx, websocket.MessageText, []byte("40")) }
 
 	token := q.Get("token")
 	kind := q.Get("type")
@@ -83,6 +87,7 @@ func (c *Cloud) serveSocketIO(w http.ResponseWriter, r *http.Request) {
 	sign := q.Get("sign")
 
 	if want := domain.FeedSignature(token + "_" + kind + "_" + random); sign != want {
+		connected()
 		_ = conn.Write(ctx, websocket.MessageText, encodeSocketEvent(eventFiles, map[string]any{
 			keyCode: "403",
 			"msg":   "signature verification failed",
@@ -95,6 +100,7 @@ func (c *Cloud) serveSocketIO(w http.ResponseWriter, r *http.Request) {
 	validToken := c.tokens[token]
 	if !validToken {
 		c.mu.Unlock()
+		connected()
 		_ = conn.Write(ctx, websocket.MessageText, encodeSocketEvent(eventFiles, map[string]any{
 			keyCode: "403",
 			"msg":   "token rejected",
@@ -110,6 +116,7 @@ func (c *Cloud) serveSocketIO(w http.ResponseWriter, r *http.Request) {
 	}
 	c.state.subs[sub] = struct{}{}
 	c.mu.Unlock()
+	connected()
 
 	defer func() {
 		c.mu.Lock()
