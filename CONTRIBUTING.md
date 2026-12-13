@@ -146,7 +146,7 @@ All `.go` files, including generated files, must include the copyright header. R
 | `make coverage` | Run tests with race and shuffle, writing the profile to `coverage.out` |
 | `make coverage-total` | Print the total statement coverage of `coverage.out` |
 | `make test-coverage-func` | Per-package coverage breakdown |
-| `make coverage-gate` | Fail if a package listed in `.coverage.yml` is below its threshold |
+| `make coverage-gate` | Enforce the 95% total floor and the per-package thresholds in `.coverage.yml` |
 | `make test-integration` | Run unit and integration tests (`-tags integration`) with race detector and shuffle |
 | `make bench` | Run all benchmarks |
 | `make bench-count` | Run benchmarks for benchstat |

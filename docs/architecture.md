@@ -53,6 +53,7 @@ paths are relative to `internal/`. An empty cell permits no internal import.
 | `adapter/neterr` | `domain`, `port` |
 | `wiring` | `domain`, `port`, all nine listed `app/*` packages and all three listed `adapter/*` packages |
 | `porttest`, `clouddouble` | `domain`, `port` |
+| `testutil` | None |
 | Root facade | `domain`, `port`, `wiring` |
 
 The test also forbids:
@@ -152,7 +153,7 @@ Web and device uploads call finish after storage; handwriting uploads return a r
 
 Downloads stream into private temporary files and remove partial or invalid files on failure. A supplied size is an upper bound; absent
 web size uses 2 GiB, while device downloads use the size returned by their URL endpoint or that fallback. The adapter checks HTTP content
-length when present and rejects bodies over the ceiling. Full downloads compare MD5 only when provided. A ranged download requires 206,
+length when present and rejects bodies over the ceiling. Full downloads compare MD5 only when provided and reject a 206 answer as malformed. A ranged download requires 206,
 a valid `Content-Range`, the requested starting offset and matching byte count. A short final range is accepted only at the declared EOF;
 whole-file MD5 does not apply to a slice.
 

@@ -8,7 +8,7 @@ Downloads return temporary files whose cleanup belongs to the caller. Ordinary t
 
 ## Requirements
 
-Go 1.27.0 or newer is required by [go.mod](go.mod). Its `toolchain go1.27.4` line suggests that toolchain when this is the main module; it does not force that patch version on consumers. With `GOTOOLCHAIN=auto`, Go can download a required or suggested toolchain.
+Go 1.27.0 or newer is required by [go.mod](go.mod). Its `toolchain go1.27.5` line suggests that toolchain when this is the main module; it does not force that patch version on consumers. With `GOTOOLCHAIN=auto`, Go can download a required or suggested toolchain.
 
 | Module | What this client takes from it |
 |---|---|
@@ -348,7 +348,7 @@ The emulator checks client behavior; it is not evidence that every deployed serv
 | `make fuzz-seed`, `make fuzz` | Fuzz seeds or mutation for `FUZZTIME` per target |
 | `make generate` | Generate options with pinned optgen and gci |
 | `make security-scan`, `make dupl-check` | Vulnerability/static-security scans and duplicate-code checks |
-| `make ci` | Lint, vet, coverage gate, integration tests, security scans and duplication gate |
+| `make ci` | Release-guard tests, copyright and changelog checks, lint, vet, coverage gate, integration tests, security scans and duplication gate |
 
 [client_bench_test.go](client_bench_test.go) measures paged listings (10/1000 entries) and verified downloads (1 KiB/1 MiB) for both cloud
 flavours. Fixtures and login are outside `b.Loop`; allocations are reported. Measurements include the emulator and local temporary-file work.
