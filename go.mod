@@ -5,10 +5,10 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
-	github.com/altessa-s/go-atlas-core v0.3.0
-	github.com/altessa-s/go-atlas-net v0.2.0
-	github.com/altessa-s/go-tlsutils v0.2.0
-	github.com/coder/websocket v1.8.15
+	github.com/altessa-s/go-atlas-core v0.5.0
+	github.com/altessa-s/go-atlas-net v0.6.1
+	github.com/altessa-s/go-tlsutils v0.3.1
+	github.com/coder/websocket v1.8.16
 )
 
 require (
