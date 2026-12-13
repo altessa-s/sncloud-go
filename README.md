@@ -8,7 +8,7 @@ Downloads return temporary files whose cleanup belongs to the caller. Ordinary t
 
 ## Requirements
 
-Go 1.27.0 or newer is required by [go.mod](go.mod). Its `toolchain go1.27.4` line suggests that toolchain when this is the main module; it does not force that patch version on consumers. With `GOTOOLCHAIN=auto`, Go can download a required or suggested toolchain.
+Go 1.27.0 or newer is required by [go.mod](go.mod). Its `toolchain go1.27.5` line suggests that toolchain when this is the main module; it does not force that patch version on consumers. With `GOTOOLCHAIN=auto`, Go can download a required or suggested toolchain.
 
 | Module | What this client takes from it |
 |---|---|
