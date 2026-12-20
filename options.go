@@ -42,6 +42,7 @@ func WithRoundTripper(v http.RoundTripper) Option {
 		default:
 			// Value implementations have no nil state.
 		}
+
 		o.roundTripper = v
 	}
 }

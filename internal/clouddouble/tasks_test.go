@@ -14,32 +14,42 @@ import (
 	"github.com/altessa-s/sncloud-go/internal/domain"
 )
 
+// serviceFixture returns an emulated cloud of flavor and its handler.
 func serviceFixture(t *testing.T, flavor Flavor) (*Cloud, http.HandlerFunc) {
 	t.Helper()
+
 	c := New(flavor)
 	t.Cleanup(c.Close)
 	c.tokens["synthetic-token"] = true
+
 	return c, func(w http.ResponseWriter, r *http.Request) { c.serve(w, r, false) }
 }
 
+// exchangeMethod sends body with method to path on the handler h and returns the recorder with the decoded JSON answer.
 func exchangeMethod(t *testing.T, h http.HandlerFunc, method, path, body string) (*httptest.ResponseRecorder, map[string]any) {
 	t.Helper()
+
 	r := httptest.NewRequest(method, "/api/"+path, strings.NewReader(body))
 	r.Header.Set("version", domain.ProtocolVersion)
 	r.Header.Set("equipmentNo", "synthetic-device")
 	r.Header.Set("channel", "synthetic-channel")
 	r.Header.Set(domain.AccessTokenHeader, "synthetic-token")
+
 	w := httptest.NewRecorder()
 	h(w, r)
+
 	out := make(map[string]any)
 	if w.Code == http.StatusOK {
 		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
 			t.Fatalf("%s %s: %v: %s", method, path, err, w.Body)
 		}
 	}
+
 	return w, out
 }
 
+// TestTaskListAndTaskState pins the task service of both flavors: the seeded Inbox, list create with a generated or a given id, rename and
+// delete, and task create, update, listing, paging and deletion.
 func TestTaskListAndTaskState(t *testing.T) {
 	for _, flavor := range []Flavor{Official, Private} {
 		t.Run(string(flavor), func(t *testing.T) {
@@ -47,9 +57,11 @@ func TestTaskListAndTaskState(t *testing.T) {
 
 			_, listsOut := exchange(t, h, domain.PathTaskLists, `{}`)
 			requireSuccess(t, listsOut)
+
 			if listsOut["pageToken"] != nil {
 				t.Fatalf("unexpected pageToken: %v", listsOut)
 			}
+
 			initialGroups := listsOut["scheduleTaskGroup"].([]any)
 			if len(initialGroups) != 1 || initialGroups[0].(map[string]any)[keyTaskListID] != "1" {
 				t.Fatalf("seeded Inbox missing: %v", listsOut)
@@ -57,6 +69,7 @@ func TestTaskListAndTaskState(t *testing.T) {
 
 			_, genOut := exchange(t, h, domain.PathTaskList, `{"title":"Projects","lastModified":10,"createTime":10}`)
 			requireSuccess(t, genOut)
+
 			genID, _ := genOut[keyTaskListID].(string)
 			if genID == "" {
 				t.Fatal(genOut)
@@ -66,6 +79,7 @@ func TestTaskListAndTaskState(t *testing.T) {
 			requireSuccess(t, customOut)
 			_, collidedOut := exchange(t, h, domain.PathTaskList, `{"taskListId":"work","title":"Work Copy","lastModified":12,"createTime":12}`)
 			requireSuccess(t, collidedOut)
+
 			if customOut[keyTaskListID] != "work" || collidedOut[keyTaskListID] != "work0" {
 				t.Fatalf("list IDs: %v %v", customOut, collidedOut)
 			}
@@ -77,6 +91,7 @@ func TestTaskListAndTaskState(t *testing.T) {
 
 			_, gotList := exchangeMethod(t, h, http.MethodGet, domain.PathTaskList+"/work", "")
 			requireSuccess(t, gotList)
+
 			if gotList["title"] != "Active Work" || gotList[keyIsDeleted] != flagUndeleted {
 				t.Fatalf("renamed list: %v", gotList)
 			}
@@ -86,13 +101,16 @@ func TestTaskListAndTaskState(t *testing.T) {
 
 			_, autoTask := exchange(t, h, domain.PathTask, `{"taskListId":"work","title":"Generated"}`)
 			requireSuccess(t, autoTask)
+
 			if autoID, _ := autoTask[keyTaskID].(string); autoID == "" {
 				t.Fatal(autoTask)
 			}
+
 			_, taskOne := exchange(t, h, domain.PathTask, `{"taskId":"t-a","taskListId":"work","title":"Draft"}`)
 			requireSuccess(t, taskOne)
 			_, taskDup := exchange(t, h, domain.PathTask, `{"taskId":"t-a","taskListId":"work0","title":"Duplicate ID"}`)
 			requireSuccess(t, taskDup)
+
 			if taskOne[keyTaskID] != "t-a" || taskDup[keyTaskID] != "t-a0" {
 				t.Fatalf("task IDs: %v %v", taskOne, taskDup)
 			}
@@ -101,6 +119,7 @@ func TestTaskListAndTaskState(t *testing.T) {
 			requireCode(t, updMissing, "E0329")
 			_, updOut := exchangeMethod(t, h, http.MethodPut, domain.PathTask, `{"taskId":"t-a","taskListId":"work","title":"Published","status":"completed"}`)
 			requireSuccess(t, updOut)
+
 			if updOut[keyTaskID] != nil {
 				t.Fatal(updOut)
 			}
@@ -114,13 +133,16 @@ func TestTaskListAndTaskState(t *testing.T) {
 
 			_, allTasksOut := exchange(t, h, domain.PathTasks, `{}`)
 			requireSuccess(t, allTasksOut)
+
 			if allTasksOut["nextPageToken"] != nil {
 				t.Fatal(allTasksOut)
 			}
+
 			taskRows := allTasksOut["scheduleTask"].([]any)
 			if len(taskRows) != 3 {
 				t.Fatalf("expected 3 stored rows (including tombstone), got %v", taskRows)
 			}
+
 			if taskRows[1].(map[string]any)["title"] != "Published" || taskRows[2].(map[string]any)[keyIsDeleted] != flagDeleted {
 				t.Fatalf("unexpected task rows: %v", taskRows)
 			}
@@ -139,6 +161,7 @@ func TestTaskListAndTaskState(t *testing.T) {
 
 			_, finalLists := exchange(t, h, domain.PathTaskLists, `{}`)
 			requireSuccess(t, finalLists)
+
 			groups := finalLists["scheduleTaskGroup"].([]any)
 			if len(groups) != 4 || groups[2].(map[string]any)[keyIsDeleted] != flagDeleted {
 				t.Fatalf("expected deleted tombstone in group listing: %v", groups)
@@ -147,6 +170,8 @@ func TestTaskListAndTaskState(t *testing.T) {
 	}
 }
 
+// TestTaskRequestValidation pins that task endpoints exist only on the app host (404 on the official web host), refuse a request without
+// protocol headers (400) or with a revoked token, and answer 400 to malformed bodies.
 func TestTaskRequestValidation(t *testing.T) {
 	c, h := serviceFixture(t, Official)
 
@@ -154,8 +179,10 @@ func TestTaskRequestValidation(t *testing.T) {
 	webReq := httptest.NewRequest(http.MethodPost, "/api/"+domain.PathTaskLists, strings.NewReader(`{}`))
 	webReq.AddCookie(&http.Cookie{Name: domain.XSRFCookie, Value: "synthetic-xsrf"})
 	webReq.Header.Set(domain.XSRFHeader, "synthetic-xsrf")
+
 	webRec := httptest.NewRecorder()
 	c.serve(webRec, webReq, true)
+
 	if webRec.Code != http.StatusNotFound {
 		t.Fatalf("official web host status = %d, want 404", webRec.Code)
 	}
@@ -164,6 +191,7 @@ func TestTaskRequestValidation(t *testing.T) {
 	noHeaders := httptest.NewRequest(http.MethodPost, "/api/"+domain.PathTaskLists, strings.NewReader(`{}`))
 	noHeadersRec := httptest.NewRecorder()
 	h(noHeadersRec, noHeaders)
+
 	if noHeadersRec.Code != http.StatusBadRequest {
 		t.Fatalf("missing headers status = %d, want 400", noHeadersRec.Code)
 	}
@@ -172,8 +200,10 @@ func TestTaskRequestValidation(t *testing.T) {
 	badToken.Header.Set("version", domain.ProtocolVersion)
 	badToken.Header.Set("equipmentNo", "synthetic-device")
 	badToken.Header.Set(domain.AccessTokenHeader, "revoked")
+
 	badTokenRec := httptest.NewRecorder()
 	h(badTokenRec, badToken)
+
 	if !strings.Contains(badTokenRec.Body.String(), "E0712") {
 		t.Fatalf("bad token body = %s", badTokenRec.Body)
 	}

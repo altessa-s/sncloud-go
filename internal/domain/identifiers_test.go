@@ -9,6 +9,8 @@ import (
 	"testing"
 )
 
+// TestEncodesIdentifiersAsStrings pins that FileID decodes a number, a string or a padded string and always marshals as a decimal string,
+// and rejects fractions, null, overflow, booleans and non-numeric text.
 func TestEncodesIdentifiersAsStrings(t *testing.T) {
 	for _, raw := range []string{`819922212654940161`, `"819922212654940161"`, `" 819922212654940161 "`} {
 		var id FileID
@@ -21,6 +23,7 @@ func TestEncodesIdentifiersAsStrings(t *testing.T) {
 			t.Fatal(string(b))
 		}
 	}
+
 	for _, raw := range []string{`1.5`, `null`, `9223372036854775808`, `true`, `"x"`} {
 		var id FileID
 		if json.Unmarshal([]byte(raw), &id) == nil {

@@ -9,51 +9,63 @@ import (
 )
 
 const (
+	// flagYes is the wire value of a set flag.
 	flagYes = "Y"
-	flagNo  = "N"
+	// flagNo is the wire value of a cleared flag.
+	flagNo = "N"
 )
 
+// listPageRequest is the request body of a paged list call.
 type listPageRequest struct {
 	MaxResults string `json:"maxResults"`
 	PageToken  string `json:"pageToken,omitzero"`
 }
 
-// nextPageTokens is plural in the request and singular in the response on the wire.
+// taskPageRequest is the paged task request. Its nextPageTokens field is plural in the request and singular in the response on the wire.
 type taskPageRequest struct {
 	MaxResults     string `json:"maxResults"`
 	NextPageTokens string `json:"nextPageTokens,omitzero"`
 }
 
+// listsAnswer is one page of task lists as the list call answers it.
 type listsAnswer struct {
 	PageToken         *string                          `json:"pageToken"`
 	ScheduleTaskGroup []domain.Marked[domain.TaskList] `json:"scheduleTaskGroup"`
 }
 
+// rows returns the rows of the page and the token of the next page.
 func (a listsAnswer) rows() ([]domain.Marked[domain.TaskList], *string) {
 	return a.ScheduleTaskGroup, a.PageToken
 }
 
+// pageRequest returns the request body for the page that tok names.
 func (listsAnswer) pageRequest(tok string) any {
 	return listPageRequest{MaxResults: pageSize, PageToken: tok}
 }
 
+// itemID returns the id of the row.
 func (listsAnswer) itemID(l domain.TaskList) string { return l.ID }
 
+// tasksAnswer is one page of tasks as the task call answers it.
 type tasksAnswer struct {
 	NextPageToken *string                      `json:"nextPageToken"`
 	ScheduleTask  []domain.Marked[domain.Task] `json:"scheduleTask"`
 }
 
+// rows returns the rows of the page and the token of the next page.
 func (a tasksAnswer) rows() ([]domain.Marked[domain.Task], *string) {
 	return a.ScheduleTask, a.NextPageToken
 }
 
+// pageRequest returns the request body for the page that tok names.
 func (tasksAnswer) pageRequest(tok string) any {
 	return taskPageRequest{MaxResults: pageSize, NextPageTokens: tok}
 }
 
+// itemID returns the id of the row.
 func (tasksAnswer) itemID(t domain.Task) string { return t.ID }
 
+// newListRequest is the body that creates a task list.
 type newListRequest struct {
 	TaskListID   string `json:"taskListId,omitzero"`
 	Title        string `json:"title"`
@@ -61,16 +73,19 @@ type newListRequest struct {
 	CreateTime   int64  `json:"createTime"`
 }
 
+// renamedListRequest is the body that renames a task list.
 type renamedListRequest struct {
 	TaskListID   string `json:"taskListId"`
 	Title        string `json:"title"`
 	LastModified int64  `json:"lastModified"`
 }
 
+// listCreatedAnswer is the response body of a task list creation.
 type listCreatedAnswer struct {
 	TaskListID *string `json:"taskListId"`
 }
 
+// taskCreatedAnswer is the response body of a task creation.
 type taskCreatedAnswer struct {
 	TaskID *string `json:"taskId"`
 }
@@ -102,32 +117,40 @@ type taskBody struct {
 	AllSortTime      *int64  `json:"allSortTime,omitzero"`
 }
 
+// newTaskBody returns the wire body of a task write.
 func newTaskBody(t domain.Task, lastModified int64) taskBody {
 	var detail string
 	if t.Detail != nil {
 		detail = *t.Detail
 	}
+
 	status := domain.TaskStatusNeedsAction
 	if t.IsCompleted {
 		status = domain.TaskStatusCompleted
 	}
+
 	var due int64
 	if t.Due != nil {
 		due = t.Due.UnixMilli()
 	}
+
 	var completed *int64
+
 	if t.Completed != nil {
 		ms := t.Completed.UnixMilli()
 		completed = &ms
 	}
+
 	var recurrence string
 	if t.Recurrence != nil {
 		recurrence = *t.Recurrence
 	}
+
 	reminder := flagNo
 	if t.IsReminderOn {
 		reminder = flagYes
 	}
+
 	return taskBody{
 		TaskID:           t.ID,
 		TaskListID:       t.ListID,

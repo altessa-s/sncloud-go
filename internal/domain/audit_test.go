@@ -9,6 +9,8 @@ import (
 	"time"
 )
 
+// TestRetryAfterHTTPDates pins that FromHTTP(429) reads Retry-After as an HTTP date in three layouts or as decimal seconds,
+// clamps a past date to zero, and ignores NaN, infinite and negative values.
 func TestRetryAfterHTTPDates(t *testing.T) {
 	now := time.Date(2026, time.November, 18, 10, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {

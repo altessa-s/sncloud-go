@@ -27,6 +27,8 @@ func (v *FileID) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &n); err != nil {
 		return err
 	}
+
 	*v = FileID(n)
+
 	return nil
 }

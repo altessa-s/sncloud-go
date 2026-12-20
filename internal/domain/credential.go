@@ -29,5 +29,6 @@ func (p *CredentialPin) Accept(token string) bool {
 		p.fingerprint = fingerprint
 		p.bound = true
 	}
+
 	return p.fingerprint == fingerprint
 }

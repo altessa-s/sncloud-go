@@ -38,22 +38,27 @@ func (s *UploadSlot) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &w); err != nil {
 		return err
 	}
+
 	*s = UploadSlot{URL: w.URL, Authorization: w.Auth, Date: w.Date, FullURL: w.Full, PartURL: w.Part, InnerName: w.Inner}
 	if s.URL == "" {
 		s.URL = w.S3URL
 	}
+
 	if s.Date == "" {
 		s.Date = w.AltDate
 	}
+
 	if v := domain.Text(w.API); v != nil {
 		s.APIServer = *v
 	} else if n := domain.Integer(w.API); n != nil {
 		s.APIServer = domain.FileID(*n).String()
 	}
+
 	var echo domain.WireEcho
 	if json.Unmarshal(w.Server, &echo) == nil {
 		s.FileServer = &echo
 	}
+
 	return nil
 }
 
@@ -84,11 +89,14 @@ func NewSigner(ch port.Channel, s port.FileSession, server *domain.WireEcho, pin
 			URI     string            `json:"uri"`
 			Data    *string           `json:"data,omitempty"`
 		}{server, r.Method, r.Params, map[string]string{}, r.Key, r.Body}
+
 		var out Signature
+
 		err := Authorized(ctx, ch, s, port.Call{Path: "file/s3/auth", Body: body}, pin, &out)
 		if err == nil && (out.Authorization == "" || out.Date == "") {
 			err = malformed("S3 signature missing authorization or date")
 		}
+
 		return out, err
 	}
 }
@@ -104,29 +112,36 @@ func (t *Transfers) Send(ctx context.Context, o Original, s UploadSlot, signer S
 	if s.APIServer == "0" {
 		return "", &domain.RejectedError{Code: "OSS", Message: "uploads to Aliyun OSS are not supported"}
 	}
+
 	if (s.APIServer == "1" || s.APIServer == "") && s.URL != "" {
 		u, err := storageURL(s.URL)
 		if err != nil {
 			return "", malformed("invalid object URL")
 		}
+
 		key := path.Base(u.Path)
 		if u.Path == "" || strings.HasSuffix(u.Path, "/") || key == "." || key == ".." {
 			return "", malformed("object URL has no key")
 		}
+
 		if o.Size > ChunkSize && signer != nil {
 			err = t.multipart(ctx, o, s.URL, key, signer, p)
 			return key, err
 		}
+
 		if s.Authorization != "" {
 			err = t.put(ctx, o.File, s.URL, Signature{Authorization: s.Authorization, Date: s.Date}, p)
 			if s.InnerName != "" {
 				key = s.InnerName
 			}
+
 			return key, err
 		}
 	}
+
 	if s.FullURL != "" {
 		var err error
+
 		s, err = s.formTarget(server)
 		if err != nil {
 			return "", err
@@ -136,17 +151,22 @@ func (t *Transfers) Send(ctx context.Context, o Original, s UploadSlot, signer S
 		if err != nil {
 			return "", err
 		}
+
 		if name == "" {
 			name = s.InnerName
 		}
+
 		if name == "" {
 			return "", malformed("upload named no stored file")
 		}
+
 		return name, nil
 	}
+
 	return "", malformed("upload/apply named nowhere to put bytes")
 }
 
+// report calls p with done and total when p is set.
 func report(p port.Progress, done, total int64) {
 	if p != nil {
 		p(done, total)
@@ -159,5 +179,6 @@ func checksum(expected, actual string) error {
 	if actual != "" && expected != actual {
 		return &domain.ChecksumMismatchError{Expected: expected, Actual: actual}
 	}
+
 	return nil
 }

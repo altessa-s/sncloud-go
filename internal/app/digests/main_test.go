@@ -10,4 +10,5 @@ import (
 	"github.com/altessa-s/sncloud-go/internal/testutil"
 )
 
+// TestMain runs the package tests under the shared testutil harness with no extra setup.
 func TestMain(m *testing.M) { testutil.Main(m, nil) }

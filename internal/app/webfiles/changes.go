@@ -13,6 +13,7 @@ import (
 // CreateFolder creates a folder and resolves its identifier from a fresh listing.
 func (c *Client) CreateFolder(ctx context.Context, name string, parent domain.FileID) (domain.Entry, error) {
 	pin := c.session.Pin()
+
 	body := struct {
 		Name   string        `json:"fileName"`
 		Parent domain.FileID `json:"directoryId"`
@@ -20,15 +21,18 @@ func (c *Client) CreateFolder(ctx context.Context, name string, parent domain.Fi
 	if err := c.call(ctx, "file/folder/add", body, true, pin, nil); err != nil {
 		return domain.Entry{}, err
 	}
+
 	entries, err := c.list(ctx, parent, domain.SortName, true, pin)
 	if err != nil {
 		return domain.Entry{}, err
 	}
+
 	for _, e := range entries {
 		if e.Name == name && e.IsFolder {
 			return e, nil
 		}
 	}
+
 	return domain.Entry{}, &domain.MalformedResponseError{What: "new folder is absent from its parent"}
 }
 
@@ -37,10 +41,12 @@ func (c *Client) Delete(ctx context.Context, ids []domain.FileID, parent domain.
 	if len(ids) == 0 {
 		return nil
 	}
+
 	body := struct {
 		IDs    []domain.FileID `json:"idList"`
 		Parent domain.FileID   `json:"directoryId"`
 	}{ids, parent}
+
 	return c.call(ctx, "file/delete", body, true, nil, nil)
 }
 
@@ -59,11 +65,13 @@ func (c *Client) relocate(ctx context.Context, path string, ids []domain.FileID,
 	if len(ids) == 0 {
 		return nil
 	}
+
 	body := struct {
 		IDs         []domain.FileID `json:"idList"`
 		Parent      domain.FileID   `json:"directoryId"`
 		Destination domain.FileID   `json:"goDirectoryId"`
 	}{ids, parent, destination}
+
 	return c.call(ctx, path, body, true, nil, nil)
 }
 
@@ -73,5 +81,6 @@ func (c *Client) Rename(ctx context.Context, id domain.FileID, name string) erro
 		ID   domain.FileID `json:"id"`
 		Name string        `json:"newName"`
 	}{id, name}
+
 	return c.call(ctx, "file/rename", body, true, nil, nil)
 }

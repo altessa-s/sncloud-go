@@ -39,6 +39,7 @@ func NewSocket(frames ...string) *Socket {
 	for _, f := range frames {
 		s.frames = append(s.frames, []byte(f))
 	}
+
 	return s
 }
 
@@ -47,6 +48,7 @@ func NewSocket(frames ...string) *Socket {
 func NewQuietSocket(frames ...string) *Socket {
 	s := NewSocket(frames...)
 	s.holdOpen = true
+
 	return s
 }
 
@@ -54,9 +56,11 @@ func NewQuietSocket(frames ...string) *Socket {
 func (s *Socket) Push(frame string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	if s.closed {
 		return
 	}
+
 	s.frames = append(s.frames, []byte(frame))
 	close(s.notify)
 	s.notify = make(chan struct{})
@@ -66,6 +70,7 @@ func (s *Socket) Push(frame string) {
 func (s *Socket) SetWriteError(err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	s.writeErr = err
 }
 
@@ -73,6 +78,7 @@ func (s *Socket) SetWriteError(err error) {
 func (s *Socket) SetReadError(err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	s.readErr = err
 	close(s.notify)
 	s.notify = make(chan struct{})
@@ -84,28 +90,36 @@ func (s *Socket) Read(ctx context.Context) ([]byte, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+
 		s.mu.Lock()
 		if s.closed {
 			s.mu.Unlock()
 			return nil, &domain.TransportError{Reason: domain.ReasonConnectionLost}
 		}
+
 		if len(s.frames) > 0 {
 			f := append([]byte(nil), s.frames[0]...)
 			s.frames = s.frames[1:]
 			s.mu.Unlock()
+
 			return f, nil
 		}
+
 		if s.readErr != nil {
 			err := s.readErr
 			s.mu.Unlock()
+
 			return nil, err
 		}
+
 		if !s.holdOpen {
 			s.mu.Unlock()
 			return nil, io.EOF
 		}
+
 		wait := s.notify
 		s.mu.Unlock()
+
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
@@ -119,15 +133,20 @@ func (s *Socket) Write(ctx context.Context, data []byte) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	if s.closed {
 		return &domain.TransportError{Reason: domain.ReasonConnectionLost}
 	}
+
 	if s.writeErr != nil {
 		return s.writeErr
 	}
+
 	s.sent = append(s.sent, string(data))
+
 	return nil
 }
 
@@ -135,12 +154,14 @@ func (s *Socket) Write(ctx context.Context, data []byte) error {
 func (s *Socket) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	if !s.closed {
 		s.closed = true
 		close(s.notify)
 		s.notify = make(chan struct{})
 		close(s.closedCh)
 	}
+
 	return nil
 }
 
@@ -148,6 +169,7 @@ func (s *Socket) Close() error {
 func (s *Socket) Closed() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	return s.closed
 }
 
@@ -158,6 +180,7 @@ func (s *Socket) ClosedChan() <-chan struct{} { return s.closedCh }
 func (s *Socket) Sent() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	return append([]string(nil), s.sent...)
 }
 
@@ -184,17 +207,21 @@ type SocketDialer struct {
 // Dial consumes the next scripted step under one lock.
 func (d *SocketDialer) Dial(ctx context.Context, url string, h port.Header) (port.Socket, error) {
 	d.mu.Lock()
+
 	d.calls = append(d.calls, DialCall{URL: url, Header: h.Clone()})
 	if len(d.Steps) == 0 {
 		d.mu.Unlock()
 		return nil, fmt.Errorf("porttest: unexpected socket dial %s", safeURL(url))
 	}
+
 	step := d.Steps[0]
 	d.Steps = d.Steps[1:]
 	d.mu.Unlock()
+
 	if step.Run != nil {
 		return step.Run(ctx, url, h)
 	}
+
 	return step.Socket, step.Err
 }
 
@@ -202,10 +229,12 @@ func (d *SocketDialer) Dial(ctx context.Context, url string, h port.Header) (por
 func (d *SocketDialer) Calls() []DialCall {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+
 	out := make([]DialCall, len(d.calls))
 	for i, c := range d.calls {
 		out[i] = DialCall{URL: c.URL, Header: c.Header.Clone()}
 	}
+
 	return out
 }
 

@@ -17,14 +17,18 @@ import (
 // when a goroutine remains permanently blocked.
 func Main(m *testing.M, cleanup func()) {
 	code := m.Run()
+
 	if cleanup != nil {
 		cleanup()
 	}
+
 	if code == 0 {
 		if err := leakcheck.Check(); err != nil {
 			fmt.Fprintln(os.Stderr, err)
+
 			code = 1
 		}
 	}
+
 	os.Exit(code)
 }

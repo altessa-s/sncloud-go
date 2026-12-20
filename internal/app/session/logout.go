@@ -16,8 +16,11 @@ import (
 func (s *Session) Forget() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	return s.forget()
 }
+
+// forget removes every stored credential.
 func (s *Session) forget() error {
 	s.attempt++
 	s.cached = ""
@@ -25,6 +28,7 @@ func (s *Session) forget() error {
 	err := s.discardSecret(domain.AccessToken)
 	other := s.discardSecret(domain.Account)
 	s.channel.Forget()
+
 	return errors.Join(err, other)
 }
 
@@ -41,12 +45,15 @@ func (s *Session) LogOut(ctx context.Context) error {
 	// any credential left in storage when best-effort cleanup failed.
 	token, err := s.secrets.Secret(domain.AccessToken)
 	epoch := s.channel.Epoch()
+
 	var h port.Header
 	if err == nil && token != "" {
 		h, err = s.appHeaders(token, false)
 	}
+
 	gen := s.generation
 	s.mu.Unlock()
+
 	if err == nil && token != "" {
 		err = s.channel.Call(ctx, port.Call{
 			Path:    domain.PathLogout,
@@ -57,6 +64,7 @@ func (s *Session) LogOut(ctx context.Context) error {
 			Epoch:   &epoch,
 		}, nil)
 	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// An older logout must not erase a login completed while it was on the wire.
@@ -69,14 +77,17 @@ func (s *Session) LogOut(ctx context.Context) error {
 		s.cached = ""
 		return errors.Join(err, readErr)
 	}
+
 	if current != token {
 		s.cached = ""
 		return err
 	}
 	// Local logout is unconditional for this token, even if the server failed.
 	forgetErr := s.forget()
+
 	if errors.Is(err, domain.ErrSessionExpired) {
 		err = nil
 	}
+
 	return errors.Join(err, forgetErr)
 }

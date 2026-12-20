@@ -18,48 +18,59 @@ type pageQuery struct {
 	ParentUniqueIdentifier string `json:"parentUniqueIdentifier,omitzero"`
 }
 
+// pageAnswer is one page of rows.
 type pageAnswer[T any] struct {
 	TotalPages        *domain.WireInt64 `json:"totalPages"`
 	SummaryDOList     []T               `json:"summaryDOList"`
 	SummaryInfoVOList []T               `json:"summaryInfoVOList"`
 }
 
+// digestListAnswer is the answer to the digest list call: the digests of one page.
 type digestListAnswer struct {
 	SummaryDOList []domain.Digest `json:"summaryDOList"`
 }
 
+// tagListAnswer is the answer to the tag list call: the digest tags of one page.
 type tagListAnswer struct {
 	SummaryTagDOList []domain.DigestTag `json:"summaryTagDOList"`
 }
 
+// madeAnswer is the response body of a creation call.
 type madeAnswer struct {
 	ID *domain.DigestID `json:"id"`
 }
 
+// identifier returns the id the server gave the new digest, or a malformed-response error when it gave none.
 func (m madeAnswer) identifier() (domain.DigestID, error) {
 	if m.ID == nil {
 		return 0, &domain.MalformedResponseError{What: "the digest API named no new identifier"}
 	}
+
 	return *m.ID, nil
 }
 
+// byIDRequest is the request body that names one id.
 type byIDRequest struct {
 	ID domain.DigestID `json:"id"`
 }
 
+// byIDsRequest is the request body that names several ids.
 type byIDsRequest struct {
 	IDs []domain.DigestID `json:"ids"`
 }
 
+// tagNameRequest is the request body that names a tag.
 type tagNameRequest struct {
 	Name string `json:"name"`
 }
 
+// tagChangeRequest is the request body of a tag change.
 type tagChangeRequest struct {
 	ID   domain.DigestID `json:"id"`
 	Name string          `json:"name"`
 }
 
+// newGroupRequest is the request body of a group creation.
 type newGroupRequest struct {
 	UniqueIdentifier string  `json:"uniqueIdentifier"`
 	Name             string  `json:"name"`
@@ -69,6 +80,7 @@ type newGroupRequest struct {
 	LastModifiedTime int64   `json:"lastModifiedTime"`
 }
 
+// groupChangeRequest is the request body of a group change.
 type groupChangeRequest struct {
 	ID               domain.DigestID `json:"id"`
 	Name             string          `json:"name"`
@@ -77,11 +89,13 @@ type groupChangeRequest struct {
 	LastModifiedTime int64           `json:"lastModifiedTime"`
 }
 
+// handwritingApplyRequest is the request body that applies handwriting recognition.
 type handwritingApplyRequest struct {
 	FileName    string `json:"fileName"`
 	EquipmentNo string `json:"equipmentNo"`
 }
 
+// handwritingLinkAnswer is the response body that links handwriting data.
 type handwritingLinkAnswer struct {
 	URL *string `json:"url"`
 }
@@ -107,6 +121,7 @@ type digestBody struct {
 	LastModifiedTime       int64            `json:"lastModifiedTime"`
 }
 
+// newDigestBody returns the wire body of a digest write.
 func newDigestBody(
 	draft domain.DigestDraft,
 	id *domain.DigestID,
@@ -115,16 +130,21 @@ func newDigestBody(
 	lastModifiedTime int64,
 ) digestBody {
 	var fileID *int64
+
 	if id == nil && draft.FileID != nil {
 		raw := int64(*draft.FileID)
 		fileID = &raw
 	}
+
 	var tags *string
+
 	if draft.Tags != nil {
 		joined := strings.Join(*draft.Tags, ",")
 		tags = &joined
 	}
+
 	var hwName, hwInner, hwMD5 *string
+
 	if draft.Handwriting != nil {
 		n, in, m := draft.Handwriting.Name, draft.Handwriting.InnerName, draft.Handwriting.MD5
 		hwName, hwInner, hwMD5 = &n, &in, &m
@@ -133,6 +153,7 @@ func newDigestBody(
 		empty := ""
 		hwName = &empty
 	}
+
 	return digestBody{
 		ID:                     id,
 		FileID:                 fileID,

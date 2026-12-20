@@ -21,6 +21,9 @@ import (
 	"github.com/altessa-s/sncloud-go/internal/porttest"
 )
 
+// TestFirstIdentityDoesNotInvalidateOperations pins that creating the client ID on its first use during a handwriting upload, a feed
+// reconnect, a multipart web upload with repeated signing or a concurrent Identity call does not end the running operation, and that the
+// ID is stored.
 func TestFirstIdentityDoesNotInvalidateOperations(t *testing.T) {
 	for _, operation := range []string{"handwriting", "feed", "web-signing", "concurrent-identity"} {
 		t.Run(operation, func(t *testing.T) {
@@ -32,14 +35,18 @@ func TestFirstIdentityDoesNotInvalidateOperations(t *testing.T) {
 			bytes := transfers.New(tr, s.clock, policy)
 			slot := porttest.OK(`"url":"https://storage.invalid/object","s3Authorization":"synthetic","xamzDate":"date"`)
 			storage := porttest.Step{Response: port.Response{Status: 200, Header: port.Header{"ETag": {"tag"}}}}
+
 			var err error
+
 			switch operation {
 			case "handwriting":
 				tr.Steps = []porttest.Step{slot, storage}
+
 				file := filepath.Join(t.TempDir(), "synthetic.mark")
 				if e := os.WriteFile(file, []byte("strokes"), 0600); e != nil {
 					t.Fatal(e)
 				}
+
 				c := digests.New(domain.Official(), s.channel, s, bytes, s.clock)
 				_, err = c.UploadHandwriting(t.Context(), file, "synthetic.mark", nil)
 			case "feed":
@@ -50,18 +57,22 @@ func TestFirstIdentityDoesNotInvalidateOperations(t *testing.T) {
 				}}
 				f := feed.New(domain.Official(), s, dialer, &porttest.Clock{}, policy)
 				connected := 0
+
 				for change, e := range f.Watch(t.Context()) {
 					if e != nil {
 						err = e
 						break
 					}
+
 					if change.Type == domain.ChangeConnected {
 						connected++
 					}
+
 					if connected == 2 {
 						break
 					}
 				}
+
 				if connected != 2 || len(dialer.Calls()) != 2 {
 					t.Errorf("connections=%d dials=%d", connected, len(dialer.Calls()))
 				}
@@ -74,11 +85,13 @@ func TestFirstIdentityDoesNotInvalidateOperations(t *testing.T) {
 				c := webfiles.New(s.channel, s, bytes, "https://synthetic.invalid", s.clock)
 				err = c.UploadBytes(t.Context(), make([]byte, transfers.ChunkSize+1), "synthetic.bin", 0)
 				signs := 0
+
 				for _, r := range tr.Calls() {
 					if strings.HasSuffix(r.URL, "/file/s3/auth") {
 						signs++
 					}
 				}
+
 				if signs != 4 {
 					t.Errorf("signatures=%d", signs)
 				}
@@ -87,21 +100,27 @@ func TestFirstIdentityDoesNotInvalidateOperations(t *testing.T) {
 				tr.Steps = []porttest.Step{slot, {Run: func(context.Context, port.Request) (port.Response, error) {
 					fired = true
 					done := make(chan error, 1)
+
 					go func() { _, e := s.Identity(); done <- e }()
+
 					if e := <-done; e != nil {
 						return port.Response{}, e
 					}
+
 					return storage.Response, nil
 				}}, porttest.OK("")}
 				c := webfiles.New(s.channel, s, bytes, "https://synthetic.invalid", s.clock)
+
 				err = c.UploadBytes(t.Context(), []byte("data"), "synthetic.bin", 0)
 				if !fired {
 					t.Error("identity boundary not reached")
 				}
 			}
+
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			if id, e := store.Secret(domain.ClientID); e != nil || id == "" {
 				t.Fatal("identity not persisted", e)
 			}

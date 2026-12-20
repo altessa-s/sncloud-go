@@ -16,6 +16,8 @@ import (
 	"github.com/altessa-s/sncloud-go/internal/port"
 )
 
+// TestIdleReadTimeout pins that a response body that stalls for IdleReadTimeout fails with a TransportError of reason ReasonTimedOut
+// after exactly that long, measured on the synctest fake clock.
 func TestIdleReadTimeout(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		tr := newTestTransport(t, Config{IdleReadTimeout: time.Second, RoundTripper: roundTripFunc(func(r *http.Request) (*http.Response, error) {
@@ -28,6 +30,7 @@ func TestIdleReadTimeout(t *testing.T) {
 		})})
 		start := time.Now()
 		_, err := tr.RoundTrip(context.Background(), port.Request{URL: "https://synthetic.invalid"})
+
 		var transport *domain.TransportError
 		if !errors.As(err, &transport) || transport.Reason != domain.ReasonTimedOut || time.Since(start) != time.Second {
 			t.Fatal(err, time.Since(start))

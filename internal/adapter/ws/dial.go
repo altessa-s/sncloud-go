@@ -66,17 +66,21 @@ func New(c Config) *Dialer {
 	if c.Clock == nil {
 		c.Clock = port.SystemClock{}
 	}
+
 	if c.RoundTripper != nil {
 		return &Dialer{transport: c.RoundTripper, clock: c.Clock}
 	}
+
 	timeout := c.HeaderTimeout
 	if timeout <= 0 {
 		timeout = defaultUpgradeTimeout
 	}
+
 	base := client.DefaultPooledTransport()
 	base.TLSClientConfig = tlsutils.DefaultClientTLSConfig("")
 	base.TLSClientConfig.RootCAs = c.RootCAs
 	base.ResponseHeaderTimeout = timeout
+
 	if !c.PrivateCloud {
 		d := &net.Dialer{
 			Timeout:   defaultDialTimeout,
@@ -85,6 +89,7 @@ func New(c Config) *Dialer {
 		}
 		base.DialContext = d.DialContext
 	}
+
 	return &Dialer{transport: base, base: base, clock: c.Clock}
 }
 
@@ -101,6 +106,7 @@ func (d *Dialer) Dial(ctx context.Context, rawURL string, header port.Header) (p
 	if err != nil {
 		return nil, err
 	}
+
 	hdr := copyHeaders(header)
 	hc := &http.Client{
 		Transport: d.transport,
@@ -118,19 +124,25 @@ func (d *Dialer) Dial(ctx context.Context, rawURL string, header port.Header) (p
 			if mapped := domain.FromHTTP(resp.StatusCode, target.Path, resp.Header.Get("Retry-After"), d.clock.Now()); mapped != nil {
 				return nil, mapped
 			}
+
 			return nil, &domain.HTTPError{Status: resp.StatusCode, Path: target.Path}
 		}
+
 		return nil, neterr.Classify(ctx, err)
 	}
+
 	conn.SetReadLimit(readLimit)
+
 	return &socket{conn: conn}, nil
 }
 
+// normalizeSocketURL returns raw as a WebSocket URL, converting an HTTP scheme to the matching WebSocket scheme.
 func normalizeSocketURL(raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
 		return nil, &domain.MalformedResponseError{What: "invalid socket URL"}
 	}
+
 	switch strings.ToLower(u.Scheme) {
 	case "http", "ws":
 		u.Scheme = "ws"
@@ -139,21 +151,27 @@ func normalizeSocketURL(raw string) (*url.URL, error) {
 	default:
 		return nil, &domain.MalformedResponseError{What: fmt.Sprintf("unsupported socket scheme %q", u.Scheme)}
 	}
+
 	return u, nil
 }
 
+// copyHeaders converts header to net/http headers and adds a User-Agent when it has none.
 func copyHeaders(header port.Header) http.Header {
 	out := make(http.Header, len(header)+1)
 	hasUA := false
+
 	for k, vals := range header {
 		if strings.EqualFold(k, "User-Agent") {
 			hasUA = true
 		}
+
 		out[k] = append([]string(nil), vals...)
 	}
+
 	if !hasUA {
 		out["User-Agent"] = []string{""}
 	}
+
 	return out
 }
 

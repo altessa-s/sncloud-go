@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// The Socket.IO handshake uses the same HMAC key across accounts.
+// feedSigningKey is the HMAC key of the Socket.IO handshake, which is the same across accounts.
 const feedSigningKey = "K+5xFzxbnB1iSZWqmu3Etw=="
 
 // FeedSignature computes the Socket.IO handshake signature for data:
@@ -25,14 +25,17 @@ func FeedSignature(data string) string {
 	mac := hmac.New(sha256.New, []byte(feedSigningKey))
 	_, _ = mac.Write([]byte(data))
 	encoded := base64.StdEncoding.EncodeToString(mac.Sum(nil))
+
 	var b strings.Builder
 	b.Grow(len(encoded))
+
 	for i := range len(encoded) {
 		c := encoded[i]
 		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') {
 			b.WriteByte(c)
 		}
 	}
+
 	return b.String()
 }
 
@@ -147,27 +150,35 @@ func (c *FileChange) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &row); err != nil {
 		return err
 	}
+
 	var kind ChangeKind
 	if s := Text(row["messageType"]); s != nil {
 		kind = ChangeKind(*s)
 	}
+
 	var isFolder bool
 	if ft := Text(row["fileType"]); ft != nil {
 		isFolder = strings.HasPrefix(strings.ToUpper(*ft), "FOLD")
 	}
+
 	fileID := func(key string) *FileID {
 		n := Integer(row[key])
 		if n == nil {
 			return nil
 		}
+
 		v := FileID(*n)
+
 		return &v
 	}
+
 	var md5Sum *string
+
 	if s := Text(row["md5"]); s != nil {
 		lower := strings.ToLower(*s)
 		md5Sum = &lower
 	}
+
 	*c = FileChange{
 		Kind:          kind,
 		IsFolder:      isFolder,
@@ -184,6 +195,7 @@ func (c *FileChange) UnmarshalJSON(b []byte) error {
 		Device:        Text(row["equipmentNo"]),
 		Time:          WireTime(row["timestamp"]),
 	}
+
 	return nil
 }
 
@@ -202,10 +214,12 @@ func (c *TaskChange) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &row); err != nil {
 		return err
 	}
+
 	var kind ChangeKind
 	if s := Text(row["messageType"]); s != nil {
 		kind = ChangeKind(*s)
 	}
+
 	*c = TaskChange{
 		Kind:   kind,
 		ListID: Text(row["taskListId"]),
@@ -213,6 +227,7 @@ func (c *TaskChange) UnmarshalJSON(b []byte) error {
 		Device: Text(row["equipmentNo"]),
 		Time:   WireTime(row["timestamp"]),
 	}
+
 	return nil
 }
 
@@ -250,21 +265,26 @@ func (c *DigestChange) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &row); err != nil {
 		return err
 	}
+
 	var kind ChangeKind
 	if s := Text(row["messageType"]); s != nil {
 		kind = ChangeKind(*s)
 	}
+
 	var item DigestChangeItem
 	if s := Text(row["dataType"]); s != nil {
 		item = DigestChangeItem(*s)
 	} else if n := Integer(row["dataType"]); n != nil {
 		item = DigestChangeItem(strconv.FormatInt(*n, 10))
 	}
+
 	var id *DigestID
+
 	if n := Integer(row["id"]); n != nil {
 		v := DigestID(*n)
 		id = &v
 	}
+
 	*c = DigestChange{
 		Kind:             kind,
 		Item:             item,
@@ -274,5 +294,6 @@ func (c *DigestChange) UnmarshalJSON(b []byte) error {
 		Device:           Text(row["equipmentNo"]),
 		Time:             WireTime(row["timestamp"]),
 	}
+
 	return nil
 }

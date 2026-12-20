@@ -21,6 +21,7 @@ type Clock struct {
 func (c *Clock) Now() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
 	return c.Time
 }
 
@@ -29,9 +30,12 @@ func (c *Clock) Sleep(ctx context.Context, d time.Duration) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
 	c.delays = append(c.delays, d)
+
 	return nil
 }
 
@@ -39,5 +43,6 @@ func (c *Clock) Sleep(ctx context.Context, d time.Duration) error {
 func (c *Clock) Delays() []time.Duration {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
 	return append([]time.Duration(nil), c.delays...)
 }

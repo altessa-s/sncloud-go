@@ -17,12 +17,15 @@ import (
 	sncloud "github.com/altessa-s/sncloud-go"
 )
 
+// TestFacadeDigests pins that the public Digests view maps groups, digests, fingerprints, tags and handwriting
+// onto the digest wire calls, using a canned round tripper.
 func TestFacadeDigests(t *testing.T) {
 	if id := sncloud.NewDigestIdentifier(); len(id) != 32 {
 		t.Fatalf("NewDigestIdentifier len = %d", len(id))
 	}
 
 	markPayload := []byte("synthetic-mark")
+
 	var uploaded []byte
 
 	c := newAuthedFacadeClient(t, facadeTransport(func(r *http.Request) (*http.Response, error) {
@@ -62,9 +65,11 @@ func TestFacadeDigests(t *testing.T) {
 			if err != nil {
 				return nil, err
 			}
+
 			uploaded = raw
 			h := make(http.Header)
 			h.Set("ETag", "synthetic-etag")
+
 			return &http.Response{StatusCode: http.StatusOK, Header: h, Body: io.NopCloser(strings.NewReader(""))}, nil
 		case strings.HasSuffix(r.URL.Path, "/file/download/summary"):
 			return jsonResponse(`{"success":true,"url":"https://s3.example.test/get"}`), nil
@@ -82,17 +87,21 @@ func TestFacadeDigests(t *testing.T) {
 
 	ctx := context.Background()
 	view := c.Digests()
+
 	groups, err := view.Groups(ctx)
 	if err != nil || len(groups) != 1 || groups[0].ID != 10 {
 		t.Fatalf("Groups = (%v, %v)", groups, err)
 	}
+
 	gid, err := view.CreateGroup(ctx, "Books", nil, "")
 	if err != nil || gid != 11 {
 		t.Fatalf("CreateGroup = (%v, %v)", gid, err)
 	}
+
 	if err := view.UpdateGroup(ctx, 10, "Updated", nil); err != nil {
 		t.Fatalf("UpdateGroup: %v", err)
 	}
+
 	if err := view.DeleteGroup(ctx, 10); err != nil {
 		t.Fatalf("DeleteGroup: %v", err)
 	}
@@ -101,23 +110,29 @@ func TestFacadeDigests(t *testing.T) {
 	if err != nil || len(items) != 1 || items[0].ID != 20 {
 		t.Fatalf("List = (%v, %v)", items, err)
 	}
+
 	byID, err := view.ByID(ctx, []sncloud.DigestID{20})
 	if err != nil || len(byID) != 1 || byID[0].ID != 20 {
 		t.Fatalf("ByID = (%v, %v)", byID, err)
 	}
+
 	fps, err := view.Fingerprints(ctx, "")
 	if err != nil || len(fps) != 1 || fps[0].ID != 20 {
 		t.Fatalf("Fingerprints = (%v, %v)", fps, err)
 	}
+
 	text := "Passage"
 	src := sncloud.TypedDigestSourceType
+
 	did, err := view.Create(ctx, sncloud.DigestDraft{Content: &text, SourceType: &src})
 	if err != nil || did != 21 {
 		t.Fatalf("Create = (%v, %v)", did, err)
 	}
+
 	if err := view.Update(ctx, 20, sncloud.DigestDraft{Comment: &text}); err != nil {
 		t.Fatalf("Update: %v", err)
 	}
+
 	if err := view.Delete(ctx, 20); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
@@ -126,13 +141,16 @@ func TestFacadeDigests(t *testing.T) {
 	if err != nil || len(tags) != 1 || tags[0].ID != 30 {
 		t.Fatalf("Tags = (%v, %v)", tags, err)
 	}
+
 	tid, err := view.CreateTag(ctx, "focus")
 	if err != nil || tid != 31 {
 		t.Fatalf("CreateTag = (%v, %v)", tid, err)
 	}
+
 	if err := view.RenameTag(ctx, 30, "later"); err != nil {
 		t.Fatalf("RenameTag: %v", err)
 	}
+
 	if err := view.DeleteTag(ctx, 30); err != nil {
 		t.Fatalf("DeleteTag: %v", err)
 	}
@@ -141,18 +159,24 @@ func TestFacadeDigests(t *testing.T) {
 	if err := os.WriteFile(markFile, markPayload, 0o600); err != nil {
 		t.Fatal(err)
 	}
+
 	var upDone int64
+
 	hw, err := view.UploadHandwriting(ctx, markFile, "", func(done, _ int64) { upDone = done })
 	if err != nil || hw.InnerName != "inner.mark" || upDone != int64(len(markPayload)) {
 		t.Fatalf("UploadHandwriting = (%+v, %v, progress=%d)", hw, err, upDone)
 	}
+
 	items[0].HandwritingMD5 = &hw.MD5
+
 	downloadedPath, err := view.DownloadHandwriting(ctx, items[0], nil)
 	if err != nil || downloadedPath == "" {
 		t.Fatalf("DownloadHandwriting = (%q, %v)", downloadedPath, err)
 	}
+
 	gotMark, err := os.ReadFile(downloadedPath)
 	_ = os.Remove(downloadedPath)
+
 	if err != nil || !bytes.Equal(gotMark, markPayload) {
 		t.Fatalf("downloaded handwriting = (%q, %v)", gotMark, err)
 	}

@@ -14,5 +14,6 @@ import (
 func PasswordDigest(password, salt string) string {
 	m := md5.Sum([]byte(password)) // #nosec G401 -- Protocol compatibility; the salted SHA256 result is transmitted, never this digest.
 	s := sha256.Sum256([]byte(hex.EncodeToString(m[:]) + salt))
+
 	return hex.EncodeToString(s[:])
 }

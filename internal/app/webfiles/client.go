@@ -31,6 +31,7 @@ func New(ch port.Channel, s port.FileSession, b *transfers.Transfers, host strin
 func (c *Client) call(ctx context.Context, path string, body any, changes bool, pin *domain.CredentialPin, out any) error {
 	call := port.Call{Path: path, Web: true, Changes: changes, Body: body,
 		LongRunning: path == "file/note/to/pdf" || path == "file/note/to/png"}
+
 	return transfers.Authorized(ctx, c.channel, c.session, call, pin, out)
 }
 

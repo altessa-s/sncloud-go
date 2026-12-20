@@ -16,19 +16,23 @@ func (c *Client) List(ctx context.Context, path string, recursive bool) ([]domai
 	if err != nil {
 		return nil, err
 	}
+
 	body := struct {
 		byPath
 		Recursive bool `json:"recursive"`
 	}{byPath{device{name}, "/" + domain.DevicePath(path)}, recursive}
+
 	var out struct {
 		Entries []domain.DeviceEntry `json:"entries"`
 	}
+
 	err = c.call(ctx, "file/2/files/list_folder", body, false, nil, &out)
 	if !recursive {
 		for i := range out.Entries {
 			out.Entries[i] = domain.DeviceEntryListedIn(out.Entries[i], path)
 		}
 	}
+
 	return out.Entries, err
 }
 
@@ -38,15 +42,19 @@ func (c *Client) ListFolder(ctx context.Context, id domain.FileID, recursive boo
 	if err != nil {
 		return nil, err
 	}
+
 	body := struct {
 		device
 		ID        int64 `json:"id"`
 		Recursive bool  `json:"recursive"`
 	}{device{name}, int64(id), recursive}
+
 	var out struct {
 		Entries []domain.DeviceEntry `json:"entries"`
 	}
+
 	err = c.call(ctx, "file/3/files/list_folder_v3", body, false, nil, &out)
+
 	return out.Entries, err
 }
 
@@ -56,8 +64,11 @@ func (c *Client) Entry(ctx context.Context, id domain.FileID) (*domain.DeviceEnt
 	if err != nil {
 		return nil, err
 	}
+
 	var out found
+
 	err = c.call(ctx, "file/3/files/query_v3", byID{device{name}, id}, false, nil, &out)
+
 	return out.Entry, err
 }
 
@@ -67,8 +78,11 @@ func (c *Client) EntryAt(ctx context.Context, path string) (*domain.DeviceEntry,
 	if err != nil {
 		return nil, err
 	}
+
 	var out found
+
 	err = c.call(ctx, "file/3/files/query/by/path_v3", byPath{device{name}, "/" + domain.DevicePath(path)}, false, nil, &out)
+
 	return out.Entry, err
 }
 
@@ -78,7 +92,10 @@ func (c *Client) SpaceUsage(ctx context.Context) (domain.SpaceUsage, error) {
 	if err != nil {
 		return domain.SpaceUsage{}, err
 	}
+
 	var out domain.SpaceUsage
+
 	err = c.call(ctx, "file/2/users/get_space_usage", device{name}, false, nil, &out)
+
 	return out, err
 }

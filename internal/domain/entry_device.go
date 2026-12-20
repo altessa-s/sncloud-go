@@ -44,28 +44,34 @@ func (e *DeviceEntry) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &w); err != nil {
 		return err
 	}
+
 	if w.ID == nil {
 		return &MalformedResponseError{What: missingEntryID}
 	}
+
 	whole := DevicePath(w.Display)
 	parts := strings.Split(whole, "/")
 	name := parts[len(parts)-1]
 	parent := strings.Join(parts[:len(parts)-1], "/")
+
 	if w.Name != nil {
 		name = *w.Name
 	}
+
 	if w.Display == "" || (w.Name != nil && parts[len(parts)-1] != name) {
 		parent = whole
 		whole = DevicePath(parent + "/" + name)
 	} else if w.Parent != nil {
 		parent = DevicePath(*w.Parent)
 	}
+
 	*e = DeviceEntry{ID: *w.ID, Name: name, Path: whole, ParentPath: parent, PathDisplay: w.Display,
 		IsFolder: strings.EqualFold(w.Tag, "folder"), Size: Integer(w.Size), ContentHash: strings.ToLower(w.Hash),
 		Modified: Milliseconds(w.Modified), IsDownloadable: Flag(w.Downloadable)}
 	if e.IsDownloadable == nil {
 		e.IsDownloadable = Flag(w.Bare)
 	}
+
 	return nil
 }
 
@@ -76,6 +82,7 @@ func DeviceEntryListedIn(e DeviceEntry, folder string) DeviceEntry {
 		e.ParentPath = folder
 		e.Path = DevicePath(folder + "/" + e.Name)
 	}
+
 	return e
 }
 
@@ -94,6 +101,7 @@ func (s *SpaceUsage) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &w); err != nil {
 		return err
 	}
+
 	if w.Used == nil {
 		return &MalformedResponseError{What: "space usage missing used bytes"}
 	}
@@ -101,7 +109,9 @@ func (s *SpaceUsage) UnmarshalJSON(b []byte) error {
 	var a struct {
 		Allocated jsontext.Value `json:"allocated"`
 	}
+
 	_ = json.Unmarshal(w.Allocation, &a) // Optional allocation; unsupported shapes leave the total unknown.
 	*s = SpaceUsage{Used: int64(*w.Used), Allocated: Integer(a.Allocated)}
+
 	return nil
 }

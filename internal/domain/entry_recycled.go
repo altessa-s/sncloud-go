@@ -31,18 +31,23 @@ func (e *RecycledEntry) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &w); err != nil {
 		return err
 	}
+
 	if w.ID == nil {
 		return &MalformedResponseError{What: missingEntryID}
 	}
+
 	*e = RecycledEntry{ID: *w.ID, Deleted: Instant(w.Deleted)}
 	if v := Text(w.Name); v != nil {
 		e.Name = *v
 	}
+
 	if v := Flag(w.Folder); v != nil {
 		e.IsFolder = *v
 	}
+
 	if !e.IsFolder {
 		e.Size = Integer(w.Size)
 	}
+
 	return nil
 }

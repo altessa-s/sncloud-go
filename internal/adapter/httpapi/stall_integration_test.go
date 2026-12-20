@@ -25,6 +25,7 @@ import (
 	"github.com/altessa-s/sncloud-go/internal/port"
 )
 
+// stallSlack is how far past a configured bound the stall tests tolerate an error arriving before they call the bound broken.
 const stallSlack = 5 * time.Second
 
 // stallServer is a loopback TLS server speaking HTTP/1.1 or HTTP/2, and a
@@ -32,46 +33,66 @@ const stallSlack = 5 * time.Second
 // lets the server close.
 func stallServer(t *testing.T, major int, h func(w http.ResponseWriter, r *http.Request, release <-chan struct{})) *httptest.Server {
 	t.Helper()
+
 	release := make(chan struct{})
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.ProtoMajor != major {
 			t.Errorf("the request arrived over HTTP/%d, want HTTP/%d", r.ProtoMajor, major)
 		}
+
 		h(w, r, release)
 	}))
 	srv.EnableHTTP2 = major == 2
 	srv.StartTLS()
 	t.Cleanup(srv.Close)
 	t.Cleanup(func() { close(release) })
+
 	return srv
 }
 
+// stallTransport returns a private-cloud Transport that trusts the certificate of srv and uses bound as both the HTTP/2 ping interval
+// and the ping timeout, so a dead connection is found within about two bounds.
 func stallTransport(t *testing.T, srv *httptest.Server, bound time.Duration) *Transport {
 	t.Helper()
+
 	roots := x509.NewCertPool()
 	roots.AddCert(srv.Certificate())
 	tr := New(Config{RootCAs: roots, PrivateCloud: true, PingAfter: bound, PingTimeout: bound})
 	t.Cleanup(tr.CloseIdleConnections)
+
 	return tr
 }
+
+// requireRepeated fails the test unless err is a *domain.TransportError with the given reason that the default retry policy treats as
+// retryable.
 func requireRepeated(t *testing.T, err error, reason domain.TransportReason) {
 	t.Helper()
+
 	var failure *domain.TransportError
 	if !errors.As(err, &failure) || failure.Reason != reason {
 		t.Fatalf("got %v, want %s", err, reason)
 	}
+
 	if !domain.DefaultRetryPolicy().ShouldRetry(err, false) {
 		t.Fatal("read failure not retryable")
 	}
 }
+
+// requireBetween fails the test unless the time since start is at least floor and no more than stallSlack above it, which shows that
+// the bound fired when configured and not earlier or much later.
 func requireBetween(t *testing.T, start time.Time, floor time.Duration) {
 	t.Helper()
+
 	if elapsed := time.Since(start); elapsed < floor || elapsed > floor+stallSlack {
 		t.Fatal("bound elapsed", elapsed)
 	}
 }
+
+// flush pushes buffered response bytes to the client so a handler can deliver a partial body, and reports an error when the writer
+// cannot flush.
 func flush(t *testing.T, w http.ResponseWriter) {
 	t.Helper()
+
 	if err := http.NewResponseController(w).Flush(); err != nil {
 		t.Error(err)
 	}
@@ -88,36 +109,46 @@ type blackhole struct {
 	wg     sync.WaitGroup
 }
 
+// newBlackhole starts a loopback relay to target that is closed when the test ends. Tests set its silent flag to make it drop all
+// traffic while keeping connections open.
 func newBlackhole(t *testing.T, target string) *blackhole {
 	t.Helper()
+
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	b := &blackhole{ln: ln, target: target, done: make(chan struct{})}
 	b.wg.Go(b.accept)
 	t.Cleanup(func() {
 		close(b.done)
+
 		if err := ln.Close(); err != nil {
 			t.Fatal(err)
 		}
+
 		b.wg.Wait()
 	})
+
 	return b
 }
 
+// accept dials target for each incoming connection and starts a relay in each direction, closing both ends when the blackhole is closed.
 func (b *blackhole) accept() {
 	for {
 		client, err := b.ln.Accept()
 		if err != nil {
 			return
 		}
+
 		server, err := net.Dial("tcp", b.target)
 		if err != nil {
 			// Closing a relay during teardown is best effort.
 			_ = client.Close()
 			continue
 		}
+
 		b.wg.Go(func() { b.relay(server, client) })
 		b.wg.Go(func() { b.relay(client, server) })
 		b.wg.Go(func() {
@@ -141,6 +172,7 @@ func (b *blackhole) relay(dst, src net.Conn) {
 				return
 			}
 		}
+
 		if err != nil {
 			return
 		}
@@ -152,6 +184,7 @@ func (b *blackhole) relay(dst, src net.Conn) {
 // so a Go release that words it differently fails here.
 func TestDeadHTTP2ConnectionIsFoundByItsPing(t *testing.T) {
 	t.Parallel()
+
 	const bound = 150 * time.Millisecond
 
 	started := make(chan struct{}, 2)
@@ -160,16 +193,20 @@ func TestDeadHTTP2ConnectionIsFoundByItsPing(t *testing.T) {
 		// A canceled client may close the connection; the response needs no retry.
 		_, _ = w.Write([]byte("first bytes"))
 		flush(t, w)
+
 		started <- struct{}{}
+
 		select {
 		case <-release:
 		case <-r.Context().Done():
 		}
 	})
+
 	target, err := url.Parse(srv.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	dir := t.TempDir()
 
 	calls := map[string]func(tr *Transport, via string) (port.Response, error){
@@ -188,17 +225,22 @@ func TestDeadHTTP2ConnectionIsFoundByItsPing(t *testing.T) {
 			tr := stallTransport(t, srv, bound)
 
 			errs := make(chan error, 1)
+
 			go func() {
 				_, err := call(tr, "https://"+hole.ln.Addr().String())
 				errs <- err
 			}()
+
 			select {
 			case <-started:
 			case <-time.After(stallSlack):
 				t.Fatal("the request never reached the server")
 			}
+
 			hole.silent.Store(true)
+
 			start := time.Now()
+
 			select {
 			case err := <-errs:
 				requireRepeated(t, err, domain.ReasonConnectionLost)
@@ -210,22 +252,28 @@ func TestDeadHTTP2ConnectionIsFoundByItsPing(t *testing.T) {
 			}
 		})
 	}
+
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if len(entries) != 0 {
 		t.Fatalf("a lost download left %d files", len(entries))
 	}
 }
 
+// TestSSRFGuardSelection pins that only endpoints marked as private cloud may reach a loopback server, while the official and
+// environment-derived endpoints are blocked by the SSRF guard (exactly one request arrives).
 func TestSSRFGuardSelection(t *testing.T) {
 	var hits atomic.Int32
+
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		w.WriteHeader(204)
 	}))
 	defer srv.Close()
+
 	for _, e := range []domain.Endpoints{
 		domain.Official(),
 		domain.EndpointsFromEnvironment(map[string]string{"SNCLOUD_HOST": srv.URL}),
@@ -234,12 +282,15 @@ func TestSSRFGuardSelection(t *testing.T) {
 		tr := New(Config{PrivateCloud: e.PrivateCloud})
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		_, err := tr.RoundTrip(ctx, port.Request{URL: srv.URL})
+
 		cancel()
 		tr.CloseIdleConnections()
+
 		if (err == nil) != e.PrivateCloud {
 			t.Fatalf("private=%v: %v", e.PrivateCloud, err)
 		}
 	}
+
 	if hits.Load() != 1 {
 		t.Fatal("guarded calls reached loopback", hits.Load())
 	}

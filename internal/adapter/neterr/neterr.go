@@ -36,35 +36,43 @@ func Classify(ctx context.Context, err error) error {
 	if err == nil {
 		return nil
 	}
+
 	if ctx != nil {
 		if cerr := ctx.Err(); cerr != nil {
 			return cerr
 		}
 	}
+
 	if errors.Is(err, context.Canceled) {
 		return context.Canceled
 	}
+
 	if errors.Is(err, context.DeadlineExceeded) {
 		if ctx != nil {
 			return transport(domain.ReasonTimedOut)
 		}
+
 		return context.DeadlineExceeded
 	}
 	// Keep the protocol cause, not URL-bearing transport wrappers around it.
 	if protocol, ok := errors.AsType[domain.Error](err); ok {
 		return protocol
 	}
+
 	if dns, ok := errors.AsType[*net.DNSError](err); ok {
 		if dns.IsNotFound {
 			return transport(domain.ReasonCannotFindHost)
 		}
+
 		return transport(domain.ReasonDNSLookupFailed)
 	}
+
 	if code, ok := errnoCode(err); ok {
 		if mapped := fromErrno(code); mapped != nil {
 			return mapped
 		}
 	}
+
 	if errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
 		return transport(domain.ReasonConnectionLost)
 	}
@@ -73,18 +81,23 @@ func Classify(ctx context.Context, err error) error {
 	if isTLSFailure(err) {
 		return transport(domain.ReasonTLS)
 	}
+
 	if errors.Is(err, os.ErrDeadlineExceeded) {
 		return transport(domain.ReasonTimedOut)
 	}
+
 	if _, ok := errors.AsType[*net.OpError](err); ok {
 		return transport(domain.ReasonConnectionLost)
 	}
+
 	if network.IsRequestTimeoutError(err) {
 		return transport(domain.ReasonTimedOut)
 	}
+
 	if isHTTP2ConnectionLost(err) {
 		return transport(domain.ReasonConnectionLost)
 	}
+
 	return transport(domain.ReasonOther)
 }
 
@@ -108,6 +121,7 @@ func isHTTP2ConnectionLost(err error) bool {
 			return err.Error() == http2ConnectionLost
 		}
 	}
+
 	return false
 }
 
@@ -122,6 +136,7 @@ const (
 	wsaHostUnreach = 10065
 )
 
+// fromErrno maps a Windows socket error code to a transport error, or nil when the code is not a known network failure.
 func fromErrno(code int) error {
 	switch code {
 	case wsaConnRefused:
@@ -143,20 +158,27 @@ func isTLSFailure(err error) bool {
 	if _, ok := errors.AsType[*tls.CertificateVerificationError](err); ok {
 		return true
 	}
+
 	if _, ok := errors.AsType[x509.UnknownAuthorityError](err); ok {
 		return true
 	}
+
 	if _, ok := errors.AsType[x509.HostnameError](err); ok {
 		return true
 	}
+
 	if _, ok := errors.AsType[x509.CertificateInvalidError](err); ok {
 		return true
 	}
+
 	if _, ok := errors.AsType[tls.AlertError](err); ok {
 		return true
 	}
+
 	_, ok := errors.AsType[tls.RecordHeaderError](err)
+
 	return ok
 }
 
+// transport returns a transport error with reason.
 func transport(reason domain.TransportReason) error { return &domain.TransportError{Reason: reason} }

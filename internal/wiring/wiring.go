@@ -60,6 +60,7 @@ func Build(c Config) Parts {
 	ch := channel.New(c.Endpoints, t, clock, c.Policy)
 	s := session.New(ch, c.Secrets, clock)
 	b := transfers.New(t, clock, c.Policy)
+
 	return Parts{
 		Files:     webfiles.New(ch, s, b, c.Endpoints.WebHost, clock),
 		Device:    devicefiles.New(ch, s, b, c.Endpoints.AppHost),
@@ -71,8 +72,10 @@ func Build(c Config) Parts {
 	}
 }
 
+// idleCloser closes the idle connections of both transports.
 type idleCloser [2]port.IdleCloser
 
+// CloseIdleConnections closes the idle connections of every transport.
 func (c idleCloser) CloseIdleConnections() {
 	for _, closer := range c {
 		closer.CloseIdleConnections()

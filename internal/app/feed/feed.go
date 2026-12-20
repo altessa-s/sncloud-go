@@ -42,7 +42,7 @@ import (
 // handshakeTimeout bounds a peer that upgrades without sending its Engine.IO open packet.
 const handshakeTimeout = 30 * time.Second
 
-// A brief successful handshake does not establish a healthy subscription.
+// stableConnection is how long a connection must last before it counts as healthy, because a brief successful handshake does not.
 const stableConnection = time.Minute
 
 // Session supplies Socket.IO handshake credentials and invalidates refused tokens.
@@ -84,10 +84,12 @@ func New(
 func (f *Feed) Changes(ctx context.Context) iter.Seq2[domain.Change, error] {
 	return func(yield func(domain.Change, error) bool) {
 		pin := f.session.Pin()
+
 		stopped, err := f.runSingle(ctx, pin, yield)
 		if stopped || err == nil {
 			return
 		}
+
 		yield(domain.Change{}, err)
 	}
 }
@@ -101,38 +103,49 @@ func (f *Feed) Changes(ctx context.Context) iter.Seq2[domain.Change, error] {
 func (f *Feed) Watch(ctx context.Context) iter.Seq2[domain.Change, error] {
 	return func(yield func(domain.Change, error) bool) {
 		pin := f.session.Pin()
+
 		var failures int
+
 		for {
 			if err := ctx.Err(); err != nil {
 				yield(domain.Change{}, err)
 				return
 			}
+
 			var connected time.Time
+
 			stopped, err := f.runSingle(ctx, pin, func(ch domain.Change, chErr error) bool {
 				if ch.Type == domain.ChangeConnected {
 					connected = f.clock.Now()
 				}
+
 				return yield(ch, chErr)
 			})
 			if stopped {
 				return
 			}
+
 			if ctx.Err() != nil {
 				yield(domain.Change{}, ctx.Err())
 				return
 			}
+
 			if !connected.IsZero() && f.clock.Now().Sub(connected) >= stableConnection {
 				failures = 0
 			}
+
 			if err != nil && !f.policy.ShouldRetry(err, false) {
 				yield(domain.Change{}, err)
 				return
 			}
+
 			failures++
+
 			var after *float64
 			if rate, ok := errors.AsType[*domain.RateLimitedError](err); ok && rate.HasRetryAfter {
 				after = &rate.RetryAfter
 			}
+
 			if sleepErr := f.clock.Sleep(ctx, f.policy.Delay(failures+1, after, feedJitter())); sleepErr != nil {
 				yield(domain.Change{}, sleepErr)
 				return
@@ -141,15 +154,18 @@ func (f *Feed) Watch(ctx context.Context) iter.Seq2[domain.Change, error] {
 	}
 }
 
+// runSingle runs one connection of the feed and reports whether the feed should stop.
 func (f *Feed) runSingle(ctx context.Context, pin *domain.CredentialPin, yield func(domain.Change, error) bool) (stopped bool, err error) {
 	token, kind, random, err := f.session.SocketCredentials(pin)
 	if err != nil {
 		return false, err
 	}
+
 	addr, err := handshakeURL(f.endpoints.SocketHost, token, kind, random)
 	if err != nil {
 		return false, err
 	}
+
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -160,6 +176,7 @@ func (f *Feed) runSingle(ctx context.Context, pin *domain.CredentialPin, yield f
 		if errors.Is(err, domain.ErrSessionExpired) {
 			f.session.Invalidate(token)
 		}
+
 		return false, err
 	}
 
@@ -170,10 +187,12 @@ func (f *Feed) runSingle(ctx context.Context, pin *domain.CredentialPin, yield f
 	stopAfter := context.AfterFunc(runCtx, func() {
 		_ = sock.Close()
 	})
+
 	hb := newHeartbeat(f.clock)
 	defer func() {
 		hb.stop()
 		stopAfter()
+
 		_ = sock.Close()
 	}()
 
@@ -181,22 +200,29 @@ func (f *Feed) runSingle(ctx context.Context, pin *domain.CredentialPin, yield f
 	// Tear down the socket before returning on break or completion rather than
 	// relying solely on deferred cleanup or a peer close frame.
 	hb.stop()
+
 	_ = sock.Close()
+
 	if stopped {
 		return true, nil
 	}
+
 	if hbErr := hb.failure(); hbErr != nil {
 		readErr = hbErr
 	}
+
 	if readErr != nil && ctx.Err() != nil {
 		readErr = ctx.Err()
 	}
+
 	if errors.Is(readErr, domain.ErrSessionExpired) {
 		f.session.Invalidate(token)
 	}
+
 	return false, readErr
 }
 
+// readLoop reads frames from the socket and dispatches them until the connection ends.
 func (f *Feed) readLoop(
 	ctx context.Context,
 	sock port.Socket,
@@ -204,31 +230,41 @@ func (f *Feed) readLoop(
 	yield func(domain.Change, error) bool,
 ) (stopped bool, err error) {
 	opened := false
+
 	readCtx, cancelOpen := context.WithTimeout(ctx, handshakeTimeout)
 	defer cancelOpen()
+
 	for {
 		raw, rerr := sock.Read(readCtx)
 		if errors.Is(rerr, context.DeadlineExceeded) && ctx.Err() == nil {
 			return false, &domain.TransportError{Reason: domain.ReasonTimedOut}
 		}
+
 		if errors.Is(rerr, io.EOF) {
 			return false, nil
 		}
+
 		if rerr != nil {
 			return false, rerr
 		}
+
 		if cerr := ctx.Err(); cerr != nil {
 			return false, cerr
 		}
+
 		hb.heard()
+
 		frame, perr := parseFrame(string(raw))
 		if perr != nil {
 			return false, perr
 		}
+
 		if frame.kind == frameOpen {
 			cancelOpen()
+
 			readCtx = ctx
 		}
+
 		done, stopped, ferr := dispatchFrame(ctx, sock, hb, frame, &opened, yield)
 		if done || stopped || ferr != nil {
 			return stopped, ferr
@@ -236,6 +272,7 @@ func (f *Feed) readLoop(
 	}
 }
 
+// dispatchFrame handles one decoded frame.
 func dispatchFrame(
 	ctx context.Context,
 	sock port.Socket,
@@ -252,7 +289,9 @@ func dispatchFrame(
 		if *opened {
 			return false, false, nil
 		}
+
 		*opened = true
+
 		if !yield(domain.Change{Type: domain.ChangeConnected}, nil) {
 			return false, true, nil
 		}
@@ -267,9 +306,11 @@ func dispatchFrame(
 	case frameIgnored:
 		return false, false, nil
 	}
+
 	return false, false, nil
 }
 
+// handleEventFrame decodes an event frame, sends the acknowledgment and yields the change.
 func handleEventFrame(
 	ctx context.Context,
 	sock port.Socket,
@@ -280,26 +321,34 @@ func handleEventFrame(
 	if err != nil || change == nil {
 		return false, err
 	}
+
 	if err := sendEventPacket(ctx, sock, frame.eventName, argReceived); err != nil {
 		return false, err
 	}
+
 	if !yield(*change, nil) {
 		return true, nil
 	}
+
 	return false, nil
 }
 
+// sendEventPacket writes a Socket.IO event with name and arg to sock.
 func sendEventPacket(ctx context.Context, sock port.Socket, name, arg string) error {
 	pkt, err := formatEventPacket(name, arg)
 	if err != nil {
 		return err
 	}
+
 	return writePacket(ctx, sock, pkt, handshakeTimeout)
 }
 
+// feedJitter returns a random jitter factor for the reconnect delay.
 func feedJitter() float64 {
 	var b [8]byte
+
 	_, _ = rand.Read(b[:]) // crypto/rand.Read cannot fail.
+
 	return float64(binary.LittleEndian.Uint64(b[:]))/float64(math.MaxUint64)*2 - 1
 }
 

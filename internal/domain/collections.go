@@ -16,12 +16,14 @@ func UniqueLast[T any, K comparable](values []T, id func(T) K) []T {
 	for i, v := range values {
 		last[id(v)] = i
 	}
+
 	out := make([]T, 0, len(last))
 	for i, v := range values {
 		if last[id(v)] == i {
 			out = append(out, v)
 		}
 	}
+
 	return out
 }
 
@@ -37,17 +39,21 @@ func (m *Marked[T]) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &value); err != nil {
 		return err
 	}
+
 	var row struct {
 		Deleted jsontext.Value `json:"isDeleted"`
 	}
 	if err := json.Unmarshal(b, &row); err != nil {
 		return err
 	}
+
 	m.Value = value
+
 	m.Deleted = false
 	if f := Flag(row.Deleted); f != nil {
 		m.Deleted = *f
 	}
+
 	return nil
 }
 
@@ -59,5 +65,6 @@ func LiveValues[T any](rows []Marked[T]) []T {
 			out = append(out, rows[i].Value)
 		}
 	}
+
 	return out
 }

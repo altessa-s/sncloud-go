@@ -29,11 +29,14 @@ func Measure(file, name string) (Original, error) {
 		return Original{}, err
 	}
 	defer func() { _ = f.Close() }() // Read-only handle; closing cannot lose buffered output.
-	h := md5.New()                   // #nosec G401 -- Required by the storage protocol, not used for authentication.
+
+	h := md5.New() // #nosec G401 -- Required by the storage protocol, not used for authentication.
+
 	n, err := io.Copy(h, f)
 	if err != nil {
 		return Original{}, err
 	}
+
 	return Original{File: file, Name: name, MD5: hex.EncodeToString(h.Sum(nil)), Size: n}, nil
 }
 
@@ -48,15 +51,19 @@ func scratch(write func(*os.File) error) (string, error) {
 	if err != nil {
 		return "", err
 	}
+
 	err = write(f)
+
 	closeErr := f.Close()
 	if err == nil {
 		err = closeErr
 	}
+
 	if err != nil {
 		_ = os.Remove(f.Name()) // Best-effort cleanup; preserve the transfer or integrity result.
 		return "", err
 	}
+
 	return f.Name(), nil
 }
 
@@ -71,6 +78,8 @@ func copySlice(dst io.Writer, source string, offset, length int64) error {
 		return err
 	}
 	defer func() { _ = f.Close() }() // Read-only handle; closing cannot lose buffered output.
+
 	_, err = io.CopyN(dst, io.NewSectionReader(f, offset, length), length)
+
 	return err
 }

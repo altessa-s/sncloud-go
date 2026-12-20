@@ -15,19 +15,25 @@ import (
 	"github.com/altessa-s/sncloud-go/internal/domain"
 )
 
+// responseSnowflake returns the id in the response of w as text.
 func responseSnowflake(t *testing.T, w *httptest.ResponseRecorder) string {
 	t.Helper()
+
 	dec := json.NewDecoder(strings.NewReader(w.Body.String()))
 	dec.UseNumber()
+
 	var env struct {
 		ID json.Number `json:"id"`
 	}
 	if err := dec.Decode(&env); err != nil || env.ID == "" {
 		t.Fatalf("snowflake id in %s: %v", w.Body.String(), err)
 	}
+
 	return env.ID.String()
 }
 
+// TestDigestGroupsItemsAndTags pins the digest service of both flavors: group create, duplicate refusal (E0338), update with a numeric or
+// string id, delete and identifier reuse, then digests and tags with their paging and refusal codes.
 func TestDigestGroupsItemsAndTags(t *testing.T) {
 	for _, flavor := range []Flavor{Official, Private} {
 		t.Run(string(flavor), func(t *testing.T) {
@@ -55,9 +61,11 @@ func TestDigestGroupsItemsAndTags(t *testing.T) {
 
 			_, grpPage := exchange(t, h, domain.PathDigestGroups, `{"page":1,"size":100}`)
 			requireSuccess(t, grpPage)
+
 			if grpPage[keyTotalPages] != float64(1) {
 				t.Fatal(grpPage)
 			}
+
 			grpRows := grpPage[keySummaryDOList].([]any)
 			if len(grpRows) != 1 || grpRows[0].(map[string]any)["name"] != "Final Reading" || grpRows[0].(map[string]any)["description"] != "Updated" {
 				t.Fatalf("unexpected group row: %v", grpRows)
@@ -75,6 +83,7 @@ func TestDigestGroupsItemsAndTags(t *testing.T) {
 			requireSuccess(t, reusedGrp)
 			_, grpPageAfter := exchange(t, h, domain.PathDigestGroups, `{"page":1,"size":100}`)
 			requireSuccess(t, grpPageAfter)
+
 			afterRows := grpPageAfter[keySummaryDOList].([]any)
 			if len(afterRows) != 2 || afterRows[0].(map[string]any)[keyIsDeleted] != flagDeleted || afterRows[1].(map[string]any)[keyIsDeleted] != flagUndeleted {
 				t.Fatalf("expected tombstone + active group, got %v", afterRows)
@@ -93,27 +102,33 @@ func TestDigestGroupsItemsAndTags(t *testing.T) {
 
 			_, allDigests := exchange(t, h, domain.PathDigests, `{"page":1,"size":100}`)
 			requireSuccess(t, allDigests)
+
 			if len(allDigests[keySummaryDOList].([]any)) != 2 {
 				t.Fatal(allDigests)
 			}
+
 			_, filteredDigests := exchange(t, h, domain.PathDigests, `{"page":1,"size":100,"parentUniqueIdentifier":"grp-1"}`)
 			requireSuccess(t, filteredDigests)
+
 			if rows := filteredDigests[keySummaryDOList].([]any); len(rows) != 1 || rows[0].(map[string]any)["content"] != "First" {
 				t.Fatal(filteredDigests)
 			}
 
 			_, byID := exchange(t, h, domain.PathDigestsByID, fmt.Sprintf(`{"ids":[%s,%q,999,"bad",false]}`, d1ID, d2ID))
 			requireSuccess(t, byID)
+
 			if len(byID[keySummaryDOList].([]any)) != 2 {
 				t.Fatal(byID)
 			}
 
 			_, hashes := exchange(t, h, domain.PathDigestHashes, `{"page":1,"size":100,"parentUniqueIdentifier":"grp-1"}`)
 			requireSuccess(t, hashes)
+
 			hashRows := hashes["summaryInfoVOList"].([]any)
 			if len(hashRows) != 1 {
 				t.Fatal(hashes)
 			}
+
 			firstHash := hashRows[0].(map[string]any)
 			if firstHash["md5Hash"] != "dh1" || firstHash["handwriteMd5"] != "hm1" || firstHash["metadataMap"].(map[string]any)["author"] != "Synthetic" {
 				t.Fatalf("unexpected fingerprint row: %v", firstHash)
@@ -136,10 +151,12 @@ func TestDigestGroupsItemsAndTags(t *testing.T) {
 			if rows := afterList[keySummaryDOList].([]any); len(rows) != 1 || rows[0].(map[string]any)[keyIsDeleted] != flagDeleted {
 				t.Fatalf("expected tombstone in paged digests: %v", afterList)
 			}
+
 			_, afterByID := exchange(t, h, domain.PathDigestsByID, fmt.Sprintf(`{"ids":[%s,%s]}`, d1ID, d2ID))
 			if len(afterByID[keySummaryDOList].([]any)) != 1 {
 				t.Fatalf("ByID returned deleted digest: %v", afterByID)
 			}
+
 			_, afterHashes := exchange(t, h, domain.PathDigestHashes, `{"page":1,"size":100}`)
 			if len(afterHashes["summaryInfoVOList"].([]any)) != 1 {
 				t.Fatalf("Fingerprints returned deleted digest: %v", afterHashes)
@@ -171,6 +188,7 @@ func TestDigestGroupsItemsAndTags(t *testing.T) {
 
 			_, tagsOut := exchangeMethod(t, h, http.MethodGet, domain.PathDigestTags, "")
 			requireSuccess(t, tagsOut)
+
 			tagRows := tagsOut["summaryTagDOList"].([]any)
 			if len(tagRows) != 1 || tagRows[0].(map[string]any)["name"] != "priority" {
 				t.Fatalf("unexpected tags after delete: %v", tagRows)
@@ -179,14 +197,17 @@ func TestDigestGroupsItemsAndTags(t *testing.T) {
 	}
 }
 
+// TestDigestRequestValidation pins that digest endpoints refuse a request without a token and answer 400 to malformed or incomplete bodies.
 func TestDigestRequestValidation(t *testing.T) {
 	_, h := serviceFixture(t, Private)
 
 	r := httptest.NewRequest(http.MethodPost, "/api/"+domain.PathDigests, strings.NewReader(`{"page":1,"size":10}`))
 	r.Header.Set("version", domain.ProtocolVersion)
 	r.Header.Set("equipmentNo", "synthetic-device")
+
 	w := httptest.NewRecorder()
 	h(w, r)
+
 	if !strings.Contains(w.Body.String(), "E0712") {
 		t.Fatalf("missing token body = %s", w.Body)
 	}

@@ -46,20 +46,24 @@ func (l *TaskList) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &row); err != nil {
 		return err
 	}
+
 	id, err := requiredString(row, "taskListId")
 	if err != nil {
 		return err
 	}
+
 	title, err := optionalString(row, "title")
 	if err != nil {
 		return err
 	}
+
 	*l = TaskList{
 		ID:       id,
 		Title:    title,
 		Modified: WireTime(row["lastModified"]),
 		Created:  WireTime(row["createTime"]),
 	}
+
 	return nil
 }
 
@@ -90,23 +94,29 @@ func (t *Task) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &row); err != nil {
 		return err
 	}
+
 	id, err := optionalString(row, "taskId")
 	if err != nil {
 		return err
 	}
+
 	title, err := optionalString(row, "title")
 	if err != nil {
 		return err
 	}
+
 	status := Text(row["status"])
 	rem := Flag(row["isReminderOn"])
+
 	var occ []TaskOccurrence
+
 	if raw, ok := row["scheduleRecurTask"]; ok && len(raw) > 0 {
 		var marked []Marked[TaskOccurrence]
 		if json.Unmarshal(raw, &marked) == nil {
 			occ = LiveValues(marked)
 		}
 	}
+
 	*t = Task{
 		ID:           id,
 		ListID:       Text(row["taskListId"]),
@@ -123,6 +133,7 @@ func (t *Task) UnmarshalJSON(b []byte) error {
 		Order:        decodeTaskOrder(row),
 		Occurrences:  occ,
 	}
+
 	return nil
 }
 
@@ -139,13 +150,16 @@ type TaskOrder struct {
 	AllSortTime      *int64
 }
 
+// decodeTaskOrder decodes the ordering fields of a task row.
 func decodeTaskOrder(row map[string]jsontext.Value) TaskOrder {
 	pos := func(key string) *int {
 		n := Integer(row[key])
 		if n == nil {
 			return nil
 		}
+
 		v := int(*n)
+
 		return &v
 	}
 	// planerSort and planerSortTime are the protocol's spellings.
@@ -179,14 +193,17 @@ func (o *TaskOccurrence) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &row); err != nil {
 		return err
 	}
+
 	id, err := optionalString(row, "taskId")
 	if err != nil {
 		return err
 	}
+
 	var taskID string
 	if rec := Text(row["recurrenceId"]); rec != nil {
 		taskID = *rec
 	}
+
 	status := Text(row["status"])
 	*o = TaskOccurrence{
 		ID:          id,
@@ -198,6 +215,7 @@ func (o *TaskOccurrence) UnmarshalJSON(b []byte) error {
 		Modified:    WireTime(row["lastModified"]),
 		Order:       decodeTaskOrder(row),
 	}
+
 	return nil
 }
 
@@ -211,36 +229,45 @@ func ValidateTaskID(id string) error {
 	if id == "" {
 		return &MalformedResponseError{What: fmt.Sprintf("not a to-do identifier: %q", id)}
 	}
+
 	for i := range len(id) {
 		c := id[i]
+
 		ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_'
 		if !ok {
 			return &MalformedResponseError{What: fmt.Sprintf("not a to-do identifier: %q", id)}
 		}
 	}
+
 	return nil
 }
 
+// requiredString returns the string at key in row, or an error when it is missing.
 func requiredString(row map[string]jsontext.Value, key string) (string, error) {
 	raw, ok := row[key]
 	if !ok || raw.Kind() == 'n' {
 		return "", fmt.Errorf("missing %s", key)
 	}
+
 	var s string
 	if err := json.Unmarshal(raw, &s); err != nil {
 		return "", err
 	}
+
 	return s, nil
 }
 
+// optionalString returns the string at key in row, or an empty string when it is missing.
 func optionalString(row map[string]jsontext.Value, key string) (string, error) {
 	raw, ok := row[key]
 	if !ok || len(raw) == 0 || raw.Kind() == 'n' {
 		return "", nil
 	}
+
 	var s string
 	if err := json.Unmarshal(raw, &s); err != nil {
 		return "", err
 	}
+
 	return s, nil
 }
