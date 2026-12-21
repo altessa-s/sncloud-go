@@ -68,7 +68,7 @@ var layers = map[string]rule{
 	"app/devicefiles": useCase("app/transfers"),
 	"app/tasks":       useCase(),
 	"app/digests":     useCase("app/transfers"),
-	"app/feed":        useCase(),
+	"app/feed":        useCase("app/retry"),
 	// The adapters implement ports and know nothing of the use cases.
 	"adapter/httpapi": {allow: []string{"domain", "port", "adapter/neterr"}},
 	"adapter/ws":      {allow: []string{"domain", "port", "adapter/neterr"}},

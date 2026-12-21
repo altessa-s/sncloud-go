@@ -91,3 +91,45 @@ func TestCancellationBeforeAndDuringAttempt(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestAttemptsAndRules pins HEAD's attempt counts on a virtual clock: MaxAttempts 0 and 1 make one attempt, a 4xx is
+// not retried, a data-changing call does not retry a transport error, a zero BaseDelay still retries up to the cap, and
+// a call that changes nothing honours Retry-After.
+func TestAttemptsAndRules(t *testing.T) {
+	retryAfter := &domain.RateLimitedError{RetryAfter: 2, HasRetryAfter: true}
+
+	for _, tc := range []struct {
+		name    string
+		policy  func(p *domain.RetryPolicy)
+		changes bool
+		fail    error
+		calls   int
+		waited  time.Duration
+	}{
+		{"zero attempts", func(p *domain.RetryPolicy) { p.MaxAttempts = 0 }, false, &domain.HTTPError{Status: 503}, 1, 0},
+		{"one attempt", func(p *domain.RetryPolicy) { p.MaxAttempts = 1 }, false, &domain.HTTPError{Status: 503}, 1, 0},
+		{"client error", func(*domain.RetryPolicy) {}, false, &domain.HTTPError{Status: 404}, 1, 0},
+		{"transport on a change", func(*domain.RetryPolicy) {}, true, &domain.TransportError{}, 1, 0},
+		{"zero delay", func(p *domain.RetryPolicy) { p.BaseDelay = 0 }, false, &domain.HTTPError{Status: 503}, 3, 2 * time.Nanosecond},
+		{"retry after", func(p *domain.RetryPolicy) { p.MaxAttempts = 2 }, false, retryAfter, 2, 2 * time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				p := domain.DefaultRetryPolicy()
+				p.Jitter = 0
+				tc.policy(&p)
+
+				start := time.Now()
+				calls := 0
+
+				err := Do(context.Background(), p, port.SystemClock{}, tc.changes, func() error {
+					calls++
+					return tc.fail
+				})
+				if err != tc.fail || calls != tc.calls || time.Since(start) != tc.waited {
+					t.Fatal(err, calls, time.Since(start))
+				}
+			})
+		})
+	}
+}

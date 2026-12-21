@@ -27,14 +27,12 @@ package feed
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/binary"
 	"errors"
 	"io"
 	"iter"
-	"math"
 	"time"
 
+	"github.com/altessa-s/sncloud-go/internal/app/retry"
 	"github.com/altessa-s/sncloud-go/internal/domain"
 	"github.com/altessa-s/sncloud-go/internal/port"
 )
@@ -146,7 +144,7 @@ func (f *Feed) Watch(ctx context.Context) iter.Seq2[domain.Change, error] {
 				after = &rate.RetryAfter
 			}
 
-			if sleepErr := f.clock.Sleep(ctx, f.policy.Delay(failures+1, after, feedJitter())); sleepErr != nil {
+			if sleepErr := f.clock.Sleep(ctx, f.policy.Delay(failures+1, after, retry.Jitter())); sleepErr != nil {
 				yield(domain.Change{}, sleepErr)
 				return
 			}
@@ -341,15 +339,6 @@ func sendEventPacket(ctx context.Context, sock port.Socket, name, arg string) er
 	}
 
 	return writePacket(ctx, sock, pkt, handshakeTimeout)
-}
-
-// feedJitter returns a random jitter factor for the reconnect delay.
-func feedJitter() float64 {
-	var b [8]byte
-
-	_, _ = rand.Read(b[:]) // crypto/rand.Read cannot fail.
-
-	return float64(binary.LittleEndian.Uint64(b[:]))/float64(math.MaxUint64)*2 - 1
 }
 
 var _ port.ChangeFeed = (*Feed)(nil)
