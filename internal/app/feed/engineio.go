@@ -95,9 +95,11 @@ func parseFrame(raw string) (parsedFrame, error) {
 	rest := raw[1:]
 	switch raw[0] {
 	case '0':
+		// json/v2 decodes null into a zero struct; the handshake must be an object.
 		var open openPayload
-
-		_ = json.Unmarshal([]byte(rest), &open)
+		if err := json.Unmarshal([]byte(rest), &open); err != nil || jsontext.Value(rest).Kind() != '{' {
+			return parsedFrame{}, &domain.MalformedResponseError{What: errNotOpenPayload}
+		}
 
 		iv := defaultPingIntervalMS
 		if open.PingInterval != nil {
@@ -138,8 +140,14 @@ func parseFrame(raw string) (parsedFrame, error) {
 	}
 }
 
-// errNotSocketEvent is the reason given for a frame that is not a Socket.IO event.
-const errNotSocketEvent = "a socket.io event that is not one"
+const (
+	// errNotSocketEvent is the reason given for a frame that is not a Socket.IO event.
+	errNotSocketEvent = "a socket.io event that is not one"
+	// errNotOpenPayload is the reason given for an Engine.IO open frame whose body is not its JSON handshake object.
+	errNotOpenPayload = "an engine.io open frame without a JSON handshake"
+	// errEventArgNotString is the reason given for a Socket.IO event whose argument is not a JSON string.
+	errEventArgNotString = "a socket.io event argument that is not a string"
+)
 
 // parseSocketEvent decodes the body of a Socket.IO event frame.
 func parseSocketEvent(body string) (parsedFrame, error) {
@@ -160,7 +168,10 @@ func parseSocketEvent(body string) (parsedFrame, error) {
 
 	var arg string
 	if len(elems) > 1 {
-		_ = json.Unmarshal(elems[1], &arg)
+		// json/v2 decodes null into an empty string; the argument must be a string.
+		if err := json.Unmarshal(elems[1], &arg); err != nil || elems[1].Kind() != '"' {
+			return parsedFrame{}, &domain.MalformedResponseError{What: errEventArgNotString}
+		}
 	}
 
 	return parsedFrame{
