@@ -28,11 +28,7 @@ func (s *Session) identity() (domain.DeviceIdentity, error) {
 	}
 
 	if id == "" {
-		id, err = newUUID()
-		if err != nil {
-			return domain.DeviceIdentity{}, err
-		}
-
+		id = newUUID()
 		if err := s.writeResult(s.secrets.Keep(id, domain.ClientID)); err != nil {
 			return domain.DeviceIdentity{}, err
 		}
@@ -93,14 +89,13 @@ func (s *Session) SocketCredentials(expected *domain.CredentialPin) (token, kind
 }
 
 // newUUID uses random version 4 identity, independent of account or device data.
-func newUUID() (string, error) {
+func newUUID() string {
 	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
-	}
+
+	_, _ = rand.Read(b[:]) // crypto/rand.Read never fails since Go 1.24.
 
 	b[6] = b[6]&uuidVersionMask | uuidVersion4
 	b[8] = b[8]&uuidVariantMask | uuidVariantRFC
 
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
 }

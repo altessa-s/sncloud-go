@@ -80,7 +80,7 @@ const (
 func NewDigestIdentifier() string {
 	var b [digestRandomBytes]byte
 
-	_, _ = rand.Read(b[:]) // crypto/rand.Read cannot fail.
+	_, _ = rand.Read(b[:]) // crypto/rand.Read never fails since Go 1.24.
 
 	return hex.EncodeToString(b[:])
 }

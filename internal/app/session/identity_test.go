@@ -81,11 +81,7 @@ func TestAppAndSocketIdentityAgree(t *testing.T) {
 // TestUUIDVersionAndVariant pins that newUUID returns 36-character version 4 UUIDs with the RFC 4122 variant across 32 draws.
 func TestUUIDVersionAndVariant(t *testing.T) {
 	for range 32 {
-		id, err := newUUID()
-		if err != nil {
-			t.Fatal(err)
-		}
-
+		id := newUUID()
 		if len(id) != 36 || id[8] != '-' || id[13] != '-' || id[18] != '-' || id[23] != '-' || id[14] != '4' {
 			t.Fatalf("not a version 4 UUID: %q", id)
 		}
