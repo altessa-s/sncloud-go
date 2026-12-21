@@ -2,13 +2,7 @@
 
 ## Reporting a Vulnerability
 
-The sncloud-go team takes security seriously. We appreciate your efforts to responsibly disclose your findings.
-
-**Please do NOT report security vulnerabilities through public GitHub issues.**
-
-Instead, please report them via email to:
-
-**security@altessa-s.com**
+Do not report security vulnerabilities through public GitHub issues. Email security@altessa-s.com.
 
 Include the following information in your report:
 

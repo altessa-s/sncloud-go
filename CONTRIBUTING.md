@@ -1,12 +1,10 @@
 # Contributing to sncloud-go
 
-Thank you for your interest in contributing to sncloud-go! This guide will help you get started.
-
 ## Prerequisites
 
-- **Go 1.27.0+** — [download](https://go.dev/dl/)
-- **Make** — for running project targets
-- **Git** — for version control
+- Go 1.27.0+ ([download](https://go.dev/dl/))
+- Make
+- Git
 
 ## Getting Started
 
@@ -64,9 +62,9 @@ We follow [Conventional Commits](https://www.conventionalcommits.org/):
 [optional footer(s)]
 ```
 
-**Types:** `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `ci`, `perf`, `build`, `style`, `revert`
+Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `ci`, `perf`, `build`, `style`, `revert`
 
-**Scope** is optional. When present, it must be listed in [`commit_scopes.txt`](commit_scopes.txt). Never use `root`; omit the scope for
+Scope is optional. When present, it must be listed in [`commit_scopes.txt`](commit_scopes.txt). Never use `root`; omit the scope for
 repository-wide changes. Use `!` before the colon for a breaking change.
 
 Describe the concrete change and its purpose. Keep the body only when it explains behavior or a decision beyond the subject. Do not include filler,
@@ -90,8 +88,8 @@ and get no exemption.
 
 ### Automated Validation
 
-- **GitHub Actions** automatically validates all commit messages and PR titles
-- **Local validation** can be enabled with: `git config core.hooksPath .githooks`
+- GitHub Actions validates all commit messages and PR titles
+- Local validation can be enabled with: `git config core.hooksPath .githooks`
 - Run `bash .github/scripts/validate-commits.sh` to check your commits before pushing
 - Run `bash .github/scripts/test-commit-validation.sh` after changing the validator or `commit_scopes.txt`
 
@@ -101,7 +99,7 @@ and get no exemption.
 
 - Run `make fmt` before committing — this runs `golangci-lint fmt`, so the `gci` sections in `.golangci.yml` order the imports. Standalone
   gci v0.14.0 predates Go 1.27 and files the standard package `uuid` under default; only `make generate` runs it, on generated files.
-- Maximum line length: **156 characters** (enforced by `lll` linter).
+- Maximum line length: 156 characters (enforced by the `lll` linter).
 
 ### Import Ordering
 
@@ -212,9 +210,9 @@ fails, Go writes the minimized reproducer to the package's `testdata/fuzz/<Targe
 
 ## Reporting Issues
 
-- **Bugs**: Use the [Bug Report](https://github.com/altessa-s/sncloud-go/issues/new?template=bug_report.yml) template.
-- **Features**: Use the [Feature Request](https://github.com/altessa-s/sncloud-go/issues/new?template=feature_request.yml) template.
-- **Security**: See [SECURITY.md](SECURITY.md) for vulnerability reporting.
+- Bugs: use the [Bug Report](https://github.com/altessa-s/sncloud-go/issues/new?template=bug_report.yml) template.
+- Features: use the [Feature Request](https://github.com/altessa-s/sncloud-go/issues/new?template=feature_request.yml) template.
+- Security: see [SECURITY.md](SECURITY.md) for vulnerability reporting.
 
 ## License
 
@@ -224,7 +222,7 @@ By contributing, you agree that your contributions will be licensed under the [M
 
 The `go` line sets the minimum Go version; the `toolchain` line suggests a toolchain for this main module, not a forced consumer patch version.
 
-The first public release is `v1.0.0`. Follow git-flow for releases:
+Releases follow git-flow:
 
 1. Fetch origin and tags and start `release/X.Y.Z` from current `develop`.
 2. Make preparation commits on the release branch and obtain review. Run `make ci`, `make generate`, the generation diff check, and consumer compilation before merging.

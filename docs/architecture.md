@@ -199,7 +199,7 @@ arrive in the next batch. Changes made in one interval arrive as one batch with 
 acknowledged before its socket closed is not sent again on the next socket, and changes made while no socket is open are never announced.
 (Observed on Supernote Private Cloud 26.10.09; the emulator follows the same rules.)
 A non-success announcement whose message contains `token` becomes `ErrSessionExpired`; the numeric string `403` alone is not enough.
-The stream is a signal to look again, not a durable log: a connection can lose announcements, and a batch can repeat. Reconcile after **every**
+The stream is a signal to look again, not a durable log: a connection can lose announcements, and a batch can repeat. Reconcile after every
 `ChangeConnected` and use REST for authoritative records. The iterator closes its socket on cancellation or break; `Client.Close` only closes
 idle connections.
 
