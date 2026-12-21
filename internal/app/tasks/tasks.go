@@ -85,9 +85,5 @@ func (c *Client) Update(ctx context.Context, task domain.Task) (domain.Task, err
 // Delete permanently deletes a task by identifier. The identifier is validated
 // before reaching the URL path.
 func (c *Client) Delete(ctx context.Context, id string) error {
-	if err := domain.ValidateTaskID(id); err != nil {
-		return err
-	}
-
-	return c.call(ctx, domain.PathTask+"/"+id, methodDelete, nil, true, nil)
+	return c.deleteAt(ctx, domain.PathTask, id)
 }

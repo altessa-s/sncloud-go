@@ -85,9 +85,5 @@ func (c *Client) RenameList(ctx context.Context, id, title string) error {
 // DeleteList permanently removes a list and every task inside it. The identifier
 // is validated before reaching the URL path.
 func (c *Client) DeleteList(ctx context.Context, id string) error {
-	if err := domain.ValidateTaskID(id); err != nil {
-		return err
-	}
-
-	return c.call(ctx, domain.PathTaskList+"/"+id, methodDelete, nil, true, nil)
+	return c.deleteAt(ctx, domain.PathTaskList, id)
 }

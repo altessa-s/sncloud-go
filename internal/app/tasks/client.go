@@ -78,6 +78,16 @@ func (c *Client) call(ctx context.Context, path, method string, body any, change
 	return c.callPinned(ctx, path, method, body, changes, nil, out)
 }
 
+// deleteAt validates id, then deletes the resource at path/id. The check runs first so an identifier never reaches the URL path
+// unvalidated; a delete changes data, so only an explicit rate limit is retried.
+func (c *Client) deleteAt(ctx context.Context, path, id string) error {
+	if err := domain.ValidateTaskID(id); err != nil {
+		return err
+	}
+
+	return c.call(ctx, path+"/"+id, methodDelete, nil, true, nil)
+}
+
 // callPinned sends one request to path with the credentials in pin and decodes the answer into out.
 func (c *Client) callPinned(ctx context.Context, path, method string, body any, changes bool, pin *domain.CredentialPin, out any) error {
 	// A logout during header construction must invalidate this request before dispatch.

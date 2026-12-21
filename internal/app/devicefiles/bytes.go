@@ -62,42 +62,30 @@ func (c *Client) Upload(ctx context.Context, file, path string, p port.Progress)
 	if err != nil {
 		return domain.DeviceEntry{}, err
 	}
-	// Apply, storage signing and finish must belong to one login, even if
-	// another goroutine logs out or switches accounts during the byte transfer.
-	pin := c.session.Pin()
+
 	apply := struct {
 		byPath
 		Name string `json:"fileName"`
 		Size int64  `json:"size"`
 	}{byPath{device{name}, folder}, o.Name, o.Size}
-
-	var slot transfers.UploadSlot
-	if err = c.call(ctx, "file/3/files/upload/apply", apply, false, pin, &slot); err != nil {
-		return domain.DeviceEntry{}, err
+	finish := func(stored string) any {
+		return struct {
+			byPath
+			Name  string `json:"fileName"`
+			Hash  string `json:"content_hash"`
+			Inner string `json:"innerName"`
+			Size  int64  `json:"size"`
+		}{byPath{device{name}, folder}, o.Name, o.MD5, stored, o.Size}
 	}
-
-	_, err = c.session.AccessToken(pin)
-	if err != nil {
-		return domain.DeviceEntry{}, err
-	}
-
-	stored, err := c.bytes.Send(ctx, o, slot, transfers.NewSigner(c.channel, c.session, slot.FileServer, pin),
-		&transfers.FormServer{Host: c.host, Token: func() (string, error) { return c.session.AccessToken(pin) }}, p)
-	if err != nil {
-		return domain.DeviceEntry{}, err
-	}
-
-	finish := struct {
-		byPath
-		Name  string `json:"fileName"`
-		Hash  string `json:"content_hash"`
-		Inner string `json:"innerName"`
-		Size  int64  `json:"size"`
-	}{byPath{device{name}, folder}, o.Name, o.MD5, stored, o.Size}
 
 	var out domain.DeviceEntry
 
-	err = c.call(ctx, "file/2/files/upload/finish", finish, true, pin, &out)
+	err = c.bytes.Upload(ctx, c.channel, c.session, c.host, o, transfers.UploadCalls{
+		ApplyPath:  "file/3/files/upload/apply",
+		Apply:      apply,
+		FinishPath: "file/2/files/upload/finish",
+		Finish:     finish,
+	}, &out, p)
 
 	return out, err
 }
