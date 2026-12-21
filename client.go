@@ -76,6 +76,7 @@ func New(store SecretStore, opts ...Option) (*Client, error) {
 		Secrets:      store,
 		Endpoints:    cfg.endpoints,
 		RoundTripper: cfg.roundTripper,
+		RootCAs:      cfg.rootCAs,
 		Logger:       cfg.logger,
 		Policy:       cfg.retryPolicy,
 	})

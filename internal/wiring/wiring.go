@@ -6,6 +6,7 @@
 package wiring
 
 import (
+	"crypto/x509"
 	"net/http"
 	"os"
 
@@ -28,8 +29,10 @@ type Config struct {
 	Secrets      port.SecretStore
 	Endpoints    domain.Endpoints
 	RoundTripper http.RoundTripper
-	Logger       port.Logger
-	Policy       domain.RetryPolicy
+	// RootCAs is trusted instead of the system pool by both built-in transports; nil keeps the system pool.
+	RootCAs *x509.CertPool
+	Logger  port.Logger
+	Policy  domain.RetryPolicy
 }
 
 // Parts exposes assembled use cases through ports.
@@ -48,6 +51,7 @@ func Build(c Config) Parts {
 	t := httpapi.New(httpapi.Config{
 		PrivateCloud: c.Endpoints.PrivateCloud,
 		RoundTripper: c.RoundTripper,
+		RootCAs:      c.RootCAs,
 		Logger:       c.Logger,
 		WireLevel:    httpapi.ParseWireLevel(os.Getenv("SNCLOUD_WIRE_LOG")),
 	})
@@ -56,6 +60,7 @@ func Build(c Config) Parts {
 		Clock:        clock,
 		PrivateCloud: c.Endpoints.PrivateCloud,
 		RoundTripper: c.RoundTripper,
+		RootCAs:      c.RootCAs,
 	})
 	ch := channel.New(c.Endpoints, t, clock, c.Policy)
 	s := session.New(ch, c.Secrets, clock)
