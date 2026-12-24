@@ -16,9 +16,11 @@ func (c *Client) Tags(ctx context.Context) ([]domain.DigestTag, error) {
 	if err := c.call(ctx, domain.PathDigestTags, methodGet, nil, false, nil, &ans); err != nil {
 		return nil, err
 	}
+
 	if ans.SummaryTagDOList == nil {
 		return []domain.DigestTag{}, nil
 	}
+
 	return ans.SummaryTagDOList, nil
 }
 
@@ -28,10 +30,12 @@ func (c *Client) CreateTag(ctx context.Context, name string) (domain.DigestID, e
 	if err := domain.ValidateDigestTag(name); err != nil {
 		return 0, err
 	}
+
 	var made madeAnswer
 	if err := c.call(ctx, domain.PathAddDigestTag, methodPost, tagNameRequest{Name: name}, true, nil, &made); err != nil {
 		return 0, err
 	}
+
 	return made.identifier()
 }
 
@@ -41,6 +45,7 @@ func (c *Client) RenameTag(ctx context.Context, id domain.DigestID, name string)
 	if err := domain.ValidateDigestTag(name); err != nil {
 		return err
 	}
+
 	return c.call(ctx, domain.PathUpdateDigestTag, methodPut, tagChangeRequest{ID: id, Name: name}, true, nil, nil)
 }
 

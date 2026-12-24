@@ -25,6 +25,7 @@ func (c *Client) UploadHandwriting(
 	if name == "" {
 		name = domain.NewDigestIdentifier() + ".mark"
 	}
+
 	o, err := transfers.Measure(file, name)
 	if err != nil {
 		return domain.DigestHandwriting{}, err
@@ -32,11 +33,14 @@ func (c *Client) UploadHandwriting(
 	// Apply, storage signing and form credentials must stay pinned to one login
 	// even if another goroutine logs out or switches accounts mid-transfer.
 	pin := c.session.Pin()
+
 	identity, err := c.session.Identity()
 	if err != nil {
 		return domain.DigestHandwriting{}, err
 	}
+
 	var slot transfers.UploadSlot
+
 	err = c.call(ctx, domain.PathApplyDigestHandwriting, methodPost, handwritingApplyRequest{
 		FileName:    o.Name,
 		EquipmentNo: domain.EquipmentNo(identity),
@@ -44,10 +48,12 @@ func (c *Client) UploadHandwriting(
 	if err != nil {
 		return domain.DigestHandwriting{}, err
 	}
+
 	_, err = c.session.AccessToken(pin)
 	if err != nil {
 		return domain.DigestHandwriting{}, err
 	}
+
 	stored, err := c.bytes.Send(
 		ctx,
 		o,
@@ -59,10 +65,12 @@ func (c *Client) UploadHandwriting(
 	if err != nil {
 		return domain.DigestHandwriting{}, err
 	}
+
 	inner := slot.InnerName
 	if inner == "" {
 		inner = stored
 	}
+
 	return domain.DigestHandwriting{
 		Name:      o.Name,
 		InnerName: inner,
@@ -81,20 +89,25 @@ func (c *Client) DownloadHandwriting(
 	if digest.HandwritingInnerName == nil || *digest.HandwritingInnerName == "" {
 		return "", nil
 	}
+
 	var link handwritingLinkAnswer
 	if err := c.call(ctx, domain.PathDownloadDigestHandwriting, methodPost, byIDRequest{ID: digest.ID}, false, c.session.Pin(), &link); err != nil {
 		return "", err
 	}
+
 	if link.URL == nil || *link.URL == "" {
 		return "", &domain.MalformedResponseError{What: "download/summary named no link"}
 	}
+
 	if u, err := url.Parse(*link.URL); err != nil || u.Scheme == "" || u.Host == "" {
 		return "", &domain.MalformedResponseError{What: "download/summary named no link"}
 	}
+
 	var md5 string
 	if digest.HandwritingMD5 != nil {
 		md5 = *digest.HandwritingMD5
 	}
+
 	return c.bytes.Fetch(
 		ctx,
 		transfers.ServedFrom(*link.URL, c.endpoints.AppHost),

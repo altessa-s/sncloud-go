@@ -20,7 +20,7 @@ import (
 	"github.com/altessa-s/sncloud-go/internal/port"
 )
 
-// Maximum redacted body bytes printed in a wire log.
+// wireBodyLimit is the most redacted body bytes a wire log prints.
 const wireBodyLimit = 4096
 
 // WireLevel controls optional sanitized wire logging.
@@ -42,8 +42,11 @@ func ParseWireLevel(s string) WireLevel {
 	case "bodies", "body", "full", "2":
 		return WireBodies
 	}
+
 	return WireOff
 }
+
+// secretField reports whether a JSON field name suggests a secret.
 func secretField(s string) bool {
 	s = strings.ToLower(s)
 	for _, part := range []string{
@@ -62,25 +65,32 @@ func secretField(s string) bool {
 			return true
 		}
 	}
+
 	return false
 }
+
+// safeURL returns s with credentials, query and fragment removed, and a placeholder when s is not a URL.
 func safeURL(s string) string {
 	u, err := url.Parse(s)
 	if err != nil {
 		return "<invalid url>"
 	}
+
 	count := 0
 	for _, values := range u.Query() {
 		count += len(values)
 	}
+
 	u.User = nil
 	u.Opaque = ""
 	u.RawQuery = ""
 	u.ForceQuery = false
+
 	u.Fragment = ""
 	if count > 0 {
 		return fmt.Sprintf("%s (+%d query items)", u.String(), count)
 	}
+
 	return u.String()
 }
 
@@ -89,15 +99,19 @@ func safeURL(s string) string {
 // field-name redaction alone cannot promise to catch a new credential field.
 func credentialBody(path string) bool {
 	p := strings.ToLower(path)
+
 	return strings.Contains(p, "login") ||
 		strings.Contains(p, "validcode") ||
 		strings.Contains(p, "random/code") ||
 		strings.Contains(p, "/user/query/token")
 }
+
+// redact replaces the values of secret fields in v, at any depth.
 func redact(v any, key string) any {
 	if v != nil && secretField(key) {
 		return "<redacted>"
 	}
+
 	switch x := v.(type) {
 	case map[string]any:
 		for k, val := range x {
@@ -112,20 +126,24 @@ func redact(v any, key string) any {
 			return safeURL(x)
 		}
 	}
+
 	return v
 }
 
-// URL-shaped strings must fail closed even when malformed escapes prevent parsing.
+// urlValue reports whether value under key looks like a URL. URL-shaped strings must fail closed even when malformed escapes prevent parsing.
 func urlValue(value, key string) bool {
 	key = strings.ToLower(key)
 	if strings.Contains(key, "url") || strings.Contains(key, "uri") || key == "referer" ||
 		strings.Contains(value, "://") || strings.HasPrefix(value, "/") || strings.ContainsAny(value, "?#") {
 		return true
 	}
+
 	u, err := url.Parse(value)
+
 	return err == nil && (u.RawQuery != "" || u.User != nil || u.Opaque != "" || u.Fragment != "")
 }
 
+// bodyText returns the text to log for a body: redacted JSON, or a byte count for other content types.
 func bodyText(b []byte, contentType string) string {
 	if !strings.Contains(strings.ToLower(contentType), "json") {
 		return fmt.Sprintf("%d bytes (not printed)", len(b))
@@ -137,39 +155,52 @@ func bodyText(b []byte, contentType string) string {
 		if dec.PeekKind() != '0' {
 			return errors.ErrUnsupported
 		}
+
 		raw, err := dec.ReadValue()
 		*n = raw.Clone()
+
 		return err
 	}))) != nil {
 		return fmt.Sprintf("%d bytes of JSON that does not parse (not printed)", len(b))
 	}
+
 	out, err := json.Marshal(redact(v, ""))
 	if err != nil {
 		return "unprintable JSON"
 	}
+
 	if len(out) <= wireBodyLimit {
 		return string(out)
 	}
+
 	cut := out[:wireBodyLimit]
 	for !utf8.Valid(cut) {
 		cut = cut[:len(cut)-1]
 	}
+
 	return fmt.Sprintf("%s… (%d bytes in all)", cut, len(out))
 }
+
+// log writes one wire log line for a request or a response when wire logging is on.
 func (t *Transport) log(ctx context.Context, arrow string, r *http.Request, status int, h http.Header, b []byte) {
 	if t.config.WireLevel == WireOff {
 		return
 	}
+
 	attrs := []any{"category", "supernote", "method", r.Method, "url", safeURL(r.URL.String())}
 	if status != 0 {
 		attrs = append(attrs, "status", status)
 	}
+
 	t.logger.Log(ctx, slog.LevelDebug, arrow, attrs...)
+
 	keys := make([]string, 0, len(h))
 	for k := range h {
 		keys = append(keys, k)
 	}
+
 	sort.Strings(keys)
+
 	for _, k := range keys {
 		value := strings.Join(h.Values(k), ", ")
 		switch {
@@ -180,8 +211,10 @@ func (t *Transport) log(ctx context.Context, arrow string, r *http.Request, stat
 		case urlValue(value, k):
 			value = safeURL(value)
 		}
+
 		t.logger.Log(ctx, slog.LevelDebug, "header", "name", k, "value", value)
 	}
+
 	if len(b) > 0 {
 		value := fmt.Sprintf("%d bytes", len(b))
 		if credentialBody(r.URL.Path) {
@@ -189,6 +222,7 @@ func (t *Transport) log(ctx context.Context, arrow string, r *http.Request, stat
 		} else if t.config.WireLevel == WireBodies {
 			value = bodyText(b, h.Get("Content-Type"))
 		}
+
 		t.logger.Log(ctx, slog.LevelDebug, "body", "value", value)
 	}
 }

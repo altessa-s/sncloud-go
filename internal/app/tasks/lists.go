@@ -22,10 +22,12 @@ func (c *Client) List(ctx context.Context, id string) (domain.TaskList, error) {
 	if err := domain.ValidateTaskID(id); err != nil {
 		return domain.TaskList{}, err
 	}
+
 	var out domain.TaskList
 	if err := c.call(ctx, domain.PathTaskList+"/"+id, methodGet, nil, false, &out); err != nil {
 		return domain.TaskList{}, err
 	}
+
 	return out, nil
 }
 
@@ -39,9 +41,12 @@ func (c *Client) CreateList(ctx context.Context, title, id string) (domain.TaskL
 			return domain.TaskList{}, err
 		}
 	}
+
 	stamp := c.clock.Now()
 	ms := stamp.UnixMilli()
+
 	var ans listCreatedAnswer
+
 	err := c.call(ctx, domain.PathTaskList, methodPost, newListRequest{
 		TaskListID:   id,
 		Title:        title,
@@ -51,9 +56,11 @@ func (c *Client) CreateList(ctx context.Context, title, id string) (domain.TaskL
 	if err != nil {
 		return domain.TaskList{}, err
 	}
+
 	if ans.TaskListID == nil || *ans.TaskListID == "" {
 		return domain.TaskList{}, &domain.MalformedResponseError{What: "schedule/group named no list"}
 	}
+
 	return domain.TaskList{
 		ID:       *ans.TaskListID,
 		Title:    title,
@@ -67,6 +74,7 @@ func (c *Client) RenameList(ctx context.Context, id, title string) error {
 	if err := domain.ValidateTaskID(id); err != nil {
 		return err
 	}
+
 	return c.call(ctx, domain.PathTaskList, methodPut, renamedListRequest{
 		TaskListID:   id,
 		Title:        title,
@@ -77,8 +85,5 @@ func (c *Client) RenameList(ctx context.Context, id, title string) error {
 // DeleteList permanently removes a list and every task inside it. The identifier
 // is validated before reaching the URL path.
 func (c *Client) DeleteList(ctx context.Context, id string) error {
-	if err := domain.ValidateTaskID(id); err != nil {
-		return err
-	}
-	return c.call(ctx, domain.PathTaskList+"/"+id, methodDelete, nil, true, nil)
+	return c.deleteAt(ctx, domain.PathTaskList, id)
 }

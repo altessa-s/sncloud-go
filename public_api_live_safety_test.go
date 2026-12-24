@@ -16,6 +16,7 @@ func TestLiveAccountWideOperationsRequireDestructiveOptIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	for _, tc := range []struct{ name, call string }{
 		{"Files/EmptyRecycleBin", "f.EmptyRecycleBin(ctx)"},
 		{"Device/WithSyncLock", "d.WithSyncLock(ctx"},
@@ -25,11 +26,13 @@ func TestLiveAccountWideOperationsRequireDestructiveOptIn(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s subtest missing", tc.name)
 		}
+
 		before, _, ok := strings.Cut(sub, tc.call)
 		if !ok || !strings.Contains(before, `os.Getenv("SNCLOUD_LIVE_DESTRUCTIVE") != "1"`) || !strings.Contains(before, "disposable account only") || !strings.Contains(before, "t.Skip(") {
 			t.Errorf("%s lacks disposable-account opt-in", tc.name)
 		}
 	}
+
 	if strings.Contains(string(b), "strings.HasPrefix(v.Name, name)") {
 		t.Fatal("cleanup matches names instead of run-created IDs")
 	}

@@ -18,6 +18,8 @@ type Error interface {
 	error
 	Kind() Kind
 }
+
+// sentinel is an error kind that carries no payload.
 type sentinel Kind
 
 // Error describes a payload-free protocol failure.
@@ -248,5 +250,6 @@ func KindOf(err error) Kind {
 	if e, ok := errors.AsType[Error](err); ok {
 		return e.Kind()
 	}
+
 	return ""
 }

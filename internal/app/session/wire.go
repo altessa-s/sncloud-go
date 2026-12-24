@@ -8,7 +8,7 @@ import (
 	"github.com/altessa-s/sncloud-go/internal/domain"
 )
 
-// Official app wire discriminators; browser logins use a different equipment code.
+// appEquipment is the equipment code of the official app; browser logins use a different one.
 const appEquipment = 2
 
 // Login methods distinguish phone numbers from email addresses.
@@ -17,13 +17,14 @@ const (
 	emailLogin = 2
 )
 
-// The app distinguishes explicit null from an omitted field. These pointers
+// challengeRequest is the body of the challenge call. The app distinguishes explicit null from an omitted field, so these pointers
 // deliberately have no omitempty tag, including the unused browser identity.
 type challengeRequest struct {
 	Account     string `json:"account"`
 	CountryCode *int   `json:"countryCode"`
 }
 
+// loginRequest is the request body of a password login.
 type loginRequest struct {
 	Account     string `json:"account"`
 	Password    string `json:"password"`
@@ -39,16 +40,19 @@ type loginRequest struct {
 	Devices     string  `json:"devices"`
 }
 
+// mailCodeRequest is the request body that asks for a mail code.
 type mailCodeRequest struct {
 	Email    string `json:"email"`
 	Language string `json:"language"`
 }
 
+// checkCodeRequest is the request body that checks a mail code.
 type checkCodeRequest struct {
 	Code string `json:"validCode"`
 	Key  string `json:"validCodeKey"`
 }
 
+// codeLoginRequest is the request body of a login with a code.
 type codeLoginRequest struct {
 	// CountryCode and Telephone remain explicit nulls for emailed-code login.
 	CountryCode *int    `json:"countryCode"`

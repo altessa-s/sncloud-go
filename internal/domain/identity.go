@@ -20,6 +20,7 @@ func NewDeviceIdentity(platform, id string) DeviceIdentity {
 			platform = "MACOS"
 		}
 	}
+
 	return DeviceIdentity{Platform: platform, ClientID: strings.ToLower(id)}
 }
 

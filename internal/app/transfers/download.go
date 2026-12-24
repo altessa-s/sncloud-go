@@ -28,18 +28,24 @@ func (t *Transfers) Fetch(ctx context.Context, target string, limit int64, md5 s
 	if _, err := storageURL(target); err != nil {
 		return "", err
 	}
+
 	if limit < 0 || limit == math.MaxInt64 {
 		return "", malformed("unsupported download ceiling")
 	}
+
 	h := make(port.Header)
+
 	if span != nil {
 		if span.First < 0 || span.Last < span.First || span.Last == math.MaxInt64 {
 			return "", malformed("invalid byte range")
 		}
+
 		h.Set("Range", fmt.Sprintf("bytes=%d-%d", span.First, span.Last))
 		limit = min(limit, span.Last-span.First+1)
 	}
+
 	var file string
+
 	err := retry.Do(ctx, t.policy, t.clock, false, func() error {
 		// The adapter treats zero as unspecified; enforce an explicitly empty file
 		// after reading at most one byte.
@@ -47,31 +53,38 @@ func (t *Transfers) Fetch(ctx context.Context, target string, limit int64, md5 s
 		if err != nil {
 			return err
 		}
+
 		err = accepted(r, target, t.clock.Now())
 		if err == nil {
 			err = verifyDownload(r, limit, span)
 		}
+
 		if err != nil {
 			_ = os.Remove(r.File) // Best-effort cleanup; preserve the transfer or integrity result.
 			return err
 		}
+
 		file = r.File
+
 		return nil
 	})
 	if err != nil {
 		return "", err
 	}
+
 	if span == nil && md5 != "" {
 		actual, e := Measure(file, "")
 		if e != nil {
 			_ = os.Remove(file) // Best-effort cleanup; preserve the transfer or integrity result.
 			return "", e
 		}
+
 		if actual.MD5 != strings.ToLower(md5) {
 			_ = os.Remove(file) // Best-effort cleanup; preserve the transfer or integrity result.
 			return "", &domain.ChecksumMismatchError{Expected: strings.ToLower(md5), Actual: actual.MD5}
 		}
 	}
+
 	return file, nil
 }
 
@@ -81,6 +94,7 @@ func verifyDownload(r port.Response, limit int64, want *ByteRange) error {
 	if err != nil {
 		return err
 	}
+
 	size := info.Size()
 	if size > limit {
 		return &domain.OversizedResponseError{Bytes: size, Limit: limit}
@@ -90,18 +104,23 @@ func verifyDownload(r port.Response, limit int64, want *ByteRange) error {
 		if r.Status == statusPartialContent {
 			return malformed("full download answered with partial content")
 		}
+
 		return nil
 	}
+
 	if r.Status != statusPartialContent {
 		return malformed("range request did not answer 206")
 	}
+
 	first, last, total, ok := contentRange(r.Header.Get("Content-Range"))
 	if !ok {
 		return malformed("missing or invalid Content-Range")
 	}
+
 	if first != want.First || last > want.Last || (last != want.Last && last != total-1) || size != last-first+1 {
 		return malformed("served range does not match requested bytes")
 	}
+
 	return nil
 }
 
@@ -111,23 +130,29 @@ func contentRange(s string) (first, last, total int64, ok bool) {
 	if !found || !strings.EqualFold(unit, "bytes") {
 		return
 	}
+
 	ends, size, found := strings.Cut(spec, "/")
 	if !found {
 		return
 	}
+
 	a, b, found := strings.Cut(ends, "-")
 	if !found {
 		return
 	}
+
 	var err error
+
 	first, err = strconv.ParseInt(a, 10, 64)
 	if err != nil || first < 0 {
 		return
 	}
+
 	last, err = strconv.ParseInt(b, 10, 64)
 	if err != nil || last < first {
 		return
 	}
+
 	total = -1
 	if size != "*" {
 		total, err = strconv.ParseInt(size, 10, 64)
@@ -135,6 +160,8 @@ func contentRange(s string) (first, last, total int64, ok bool) {
 			return
 		}
 	}
+
 	ok = true
+
 	return
 }

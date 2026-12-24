@@ -12,12 +12,15 @@ import (
 	"github.com/altessa-s/sncloud-go/internal/porttest"
 )
 
+// TestLaterDigestDeletionWins pins that when a digest or group is live on page 1 but marked deleted on page 2, List and Groups drop it and
+// keep only the entry that is still live.
 func TestLaterDigestDeletionWins(t *testing.T) {
 	for _, groups := range []bool{false, true} {
 		tr := &porttest.Transport{Steps: []porttest.Step{
 			porttest.OK(`"totalPages":2,"currentPage":1,"summaryDOList":[{"id":1,"isDeleted":"N"},{"id":2,"isDeleted":"Y"}]`),
 			porttest.OK(`"totalPages":2,"currentPage":2,"summaryDOList":[{"id":1,"isDeleted":"Y"},{"id":2,"isDeleted":"N"}]`),
 		}}
+
 		c, _, _ := newTestDigestClient(domain.Official(), tr)
 		if groups {
 			got, err := c.Groups(t.Context())
@@ -33,6 +36,8 @@ func TestLaterDigestDeletionWins(t *testing.T) {
 	}
 }
 
+// TestUpdateRejectsUnrequestedDigest pins that Update fails with ErrMalformedResponse, and sends no write, when the lookup returns a digest
+// other than the one requested.
 func TestUpdateRejectsUnrequestedDigest(t *testing.T) {
 	tr := &porttest.Transport{Steps: []porttest.Step{
 		porttest.OK(`"summaryDOList":[{"id":2,"content":"other digest"}]`),
@@ -40,6 +45,7 @@ func TestUpdateRejectsUnrequestedDigest(t *testing.T) {
 	}}
 	c, _, _ := newTestDigestClient(domain.Official(), tr)
 	comment := "edited"
+
 	err := c.Update(t.Context(), 1, domain.DigestDraft{Comment: &comment})
 	if !errors.Is(err, domain.ErrMalformedResponse) || len(tr.Calls()) != 1 {
 		t.Fatalf("Update = %v, calls = %d", err, len(tr.Calls()))

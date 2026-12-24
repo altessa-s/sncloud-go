@@ -32,12 +32,18 @@ import (
 )
 
 const (
-	pageSize       = 100
+	// pageSize is the number of rows requested per page.
+	pageSize = 100
+	// defaultPageMax is the most pages a listing reads before it stops.
 	defaultPageMax = 10000
-	methodPost     = "POST"
-	methodPut      = "PUT"
-	methodGet      = "GET"
-	methodDelete   = "DELETE"
+	// methodPost is the HTTP POST method.
+	methodPost = "POST"
+	// methodPut is the HTTP PUT method.
+	methodPut = "PUT"
+	// methodGet is the HTTP GET method.
+	methodGet = "GET"
+	// methodDelete is the HTTP DELETE method.
+	methodDelete = "DELETE"
 )
 
 // Session supplies operation-pinned credentials, headers, device identity and
@@ -92,9 +98,11 @@ func (c *Client) exclusively(id domain.DigestID, fn func() error) error {
 		}
 	}
 	defer c.session.ReleaseDigestWrite(key)
+
 	return fn()
 }
 
+// collectPages reads every page of path and returns the rows that extract takes from each answer.
 func collectPages[T any](
 	c *Client,
 	ctx context.Context,
@@ -104,8 +112,10 @@ func collectPages[T any](
 	extract func(pageAnswer[T]) []T,
 ) ([]T, error) {
 	var all []T
+
 	for page := 1; page <= c.pageMax; page++ {
 		var ans pageAnswer[T]
+
 		err := c.call(ctx, path, methodPost, pageQuery{
 			Page:                   page,
 			Size:                   pageSize,
@@ -114,6 +124,7 @@ func collectPages[T any](
 		if err != nil {
 			return nil, err
 		}
+
 		rows := extract(ans)
 		all = append(all, rows...)
 		// Without a server-reported page count, a short page marks the end.
@@ -123,10 +134,12 @@ func collectPages[T any](
 		} else {
 			last = len(rows) < pageSize
 		}
+
 		if len(rows) == 0 || last {
 			return all, nil
 		}
 	}
+
 	return nil, &domain.MalformedResponseError{What: fmt.Sprintf("the digest listing ran past %d pages", c.pageMax)}
 }
 

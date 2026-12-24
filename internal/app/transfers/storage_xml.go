@@ -24,15 +24,19 @@ func storageCompletion(data []byte) error {
 	if err := decodeStorageXML(data, &result); err != nil {
 		return err
 	}
+
 	if result.Code != "" || result.XMLName.Local == "Error" {
 		if result.Code == "" {
 			result.Code = "S3"
 		}
+
 		return &domain.RejectedError{Code: result.Code, Message: result.Message}
 	}
+
 	if result.XMLName.Local != "CompleteMultipartUploadResult" {
 		return malformed("unexpected S3 completion root")
 	}
+
 	return nil
 }
 
@@ -40,22 +44,27 @@ func storageCompletion(data []byte) error {
 func decodeStorageXML(data []byte, out any) error {
 	decoder := xml.NewDecoder(bytes.NewReader(data))
 	seen := false
+
 	for {
 		token, err := decoder.Token()
 		if err == io.EOF && seen {
 			return nil
 		}
+
 		if err != nil {
 			return malformed("invalid S3 response document")
 		}
+
 		switch value := token.(type) {
 		case xml.StartElement:
 			if seen {
 				return malformed("multiple S3 response roots")
 			}
+
 			if err := decoder.DecodeElement(out, &value); err != nil {
 				return malformed("invalid S3 response root")
 			}
+
 			seen = true
 		case xml.CharData:
 			if strings.TrimSpace(string(value)) != "" {

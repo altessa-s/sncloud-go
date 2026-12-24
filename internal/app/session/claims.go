@@ -12,10 +12,13 @@ import (
 func (s *Session) ClaimSyncLock(name string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	if s.syncLocks[name] {
 		return false
 	}
+
 	s.syncLocks[name] = true
+
 	return true
 }
 
@@ -23,6 +26,7 @@ func (s *Session) ClaimSyncLock(name string) bool {
 func (s *Session) ReleaseSyncLock(name string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	delete(s.syncLocks, name)
 }
 
@@ -30,10 +34,13 @@ func (s *Session) ReleaseSyncLock(name string) {
 func (s *Session) ClaimDigestWrite(id domain.FileID) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	if s.digestWrites[id] {
 		return false
 	}
+
 	s.digestWrites[id] = true
+
 	return true
 }
 
@@ -41,5 +48,6 @@ func (s *Session) ClaimDigestWrite(id domain.FileID) bool {
 func (s *Session) ReleaseDigestWrite(id domain.FileID) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	delete(s.digestWrites, id)
 }

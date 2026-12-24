@@ -13,6 +13,7 @@ import (
 	"github.com/altessa-s/sncloud-go/internal/port"
 )
 
+// flight is one XSRF fetch in progress that other callers wait for.
 type flight struct {
 	done chan struct{}
 	err  error
@@ -26,27 +27,34 @@ func (c *Channel) ensureXSRF(ctx context.Context, epoch uint64) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+
 	c.mu.Lock()
 	if epoch != c.epoch {
 		c.mu.Unlock()
 		return domain.ErrNotLoggedIn
 	}
+
 	if c.xsrf != "" {
 		c.mu.Unlock()
 		return nil
 	}
+
 	if f := c.fetching; f != nil {
 		c.mu.Unlock()
+
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-f.done:
 		}
+
 		if f.err != nil && !errors.Is(f.err, context.Canceled) && !errors.Is(f.err, context.DeadlineExceeded) {
 			return f.err
 		}
+
 		return c.ensureXSRF(ctx, epoch)
 	}
+
 	f := &flight{done: make(chan struct{})}
 	c.fetching = f
 	c.mu.Unlock()
@@ -57,31 +65,39 @@ func (c *Channel) ensureXSRF(ctx context.Context, epoch uint64) error {
 			c.mu.Unlock()
 			return domain.ErrNotLoggedIn
 		}
+
 		h := port.Header{"User-Agent": {domain.WebUserAgent}}
 		if cookie := c.cookieHeader(); cookie != "" {
 			h.Set("Cookie", cookie)
 		}
 		c.mu.Unlock()
+
 		resp, err := c.transport.RoundTrip(ctx, port.Request{Method: "GET", URL: c.endpoints.Web("csrf"), Header: h})
 		if err != nil {
 			return err
 		}
+
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		// Both retries and returning responses must still belong to this browser.
 		if epoch != c.epoch {
 			return domain.ErrNotLoggedIn
 		}
+
 		c.absorb(resp)
+
 		if err := domain.FromHTTP(resp.Status, "/api/csrf", resp.Header.Get("Retry-After"), c.clock.Now()); err != nil {
 			return err
 		}
+
 		if c.xsrf == "" {
 			c.xsrf = resp.Header.Get(domain.XSRFHeader)
 		}
+
 		if c.xsrf == "" {
 			return &domain.MalformedResponseError{What: "the XSRF handshake named no token"}
 		}
+
 		return nil
 	})
 	c.mu.Lock()
@@ -90,7 +106,9 @@ func (c *Channel) ensureXSRF(ctx context.Context, epoch uint64) error {
 	if c.fetching == f {
 		c.fetching = nil
 	}
+
 	close(f.done)
 	c.mu.Unlock()
+
 	return err
 }

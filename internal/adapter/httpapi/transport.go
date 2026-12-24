@@ -20,16 +20,16 @@ import (
 	"github.com/altessa-s/sncloud-go/internal/port"
 )
 
-// Metadata response-header budget.
+// defaultHeaderTimeout is the response-header budget of metadata calls.
 const defaultHeaderTimeout = 60 * time.Second
 
-// Maximum silence between response body reads.
+// defaultIdleReadTimeout is the longest silence allowed between response body reads.
 const defaultIdleReadTimeout = 45 * time.Second
 
-// HTTP/2 silence and ping-response budgets.
+// defaultPingTimeout is the HTTP/2 silence and ping-response budget.
 const defaultPingTimeout = 15 * time.Second
 
-// Server processing budget after an upload.
+// defaultUploadHeaderTimeout is the time the server may take to process an upload before it answers.
 const defaultUploadHeaderTimeout = 5 * time.Minute
 
 // BodyLimit bounds protocol answers in memory, including chunked responses.
@@ -82,21 +82,27 @@ func New(c Config) *Transport {
 	if c.HeaderTimeout <= 0 {
 		c.HeaderTimeout = defaultHeaderTimeout
 	}
+
 	if c.IdleReadTimeout <= 0 {
 		c.IdleReadTimeout = defaultIdleReadTimeout
 	}
+
 	if c.PingAfter <= 0 {
 		c.PingAfter = defaultPingTimeout
 	}
+
 	if c.PingTimeout <= 0 {
 		c.PingTimeout = defaultPingTimeout
 	}
+
 	if c.Logger == nil {
 		c.Logger = slog.Default()
 	}
+
 	if c.UploadHeaderTimeout <= 0 {
 		c.UploadHeaderTimeout = defaultUploadHeaderTimeout
 	}
+
 	t := &Transport{config: c, logger: c.Logger}
 	t.memBase = t.bounded(c.HeaderTimeout)
 	t.upBase = t.bounded(c.UploadHeaderTimeout)
@@ -105,6 +111,7 @@ func New(c Config) *Transport {
 	t.client = t.newClient(t.memBase)
 	t.upload = t.newClient(t.upBase)
 	t.download = t.newClient(t.dlBase)
+
 	return t
 }
 
@@ -117,14 +124,17 @@ func (t *Transport) bounded(headerTimeout time.Duration) *http.Transport {
 	tr.TLSClientConfig.RootCAs = t.config.RootCAs
 	tr.ResponseHeaderTimeout = headerTimeout
 	tr.HTTP2 = &http.HTTP2Config{SendPingTimeout: t.config.PingAfter, PingTimeout: t.config.PingTimeout}
+
 	return tr
 }
 
+// newClient returns an HTTP client over base for this transport.
 func (t *Transport) newClient(base *http.Transport) *http.Client {
 	opts := []client.Option{client.WithoutRetry()}
 	if logger, ok := t.logger.(*slog.Logger); ok {
 		opts = append(opts, client.WithLogger(logger))
 	}
+
 	switch {
 	case t.config.RoundTripper != nil:
 		opts = append(opts, client.WithClient(&http.Client{Transport: guard{t.config.RoundTripper}}),
@@ -134,8 +144,10 @@ func (t *Transport) newClient(base *http.Transport) *http.Client {
 	default:
 		opts = append(opts, client.WithTransport(base))
 	}
+
 	c := client.New(opts...)
 	c.CheckRedirect = t.redirect
+
 	return c
 }
 
@@ -143,16 +155,19 @@ func (t *Transport) newClient(base *http.Transport) *http.Client {
 func (t *Transport) RoundTrip(ctx context.Context, r port.Request) (port.Response, error) {
 	child, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
+
 	req, err := t.request(child, r, bytes.NewReader(r.Body))
 	if err != nil {
 		return port.Response{}, err
 	}
+
 	resp, err := t.do(ctx, t.metadataClient(r.LongRunning), req, r.Body)
 	if err != nil {
 		return port.Response{}, err
 	}
 	// Reading reports body errors; closing only releases the connection.
 	defer func() { _ = resp.Body.Close() }()
+
 	return t.read(ctx, req, resp, cancel)
 }
 

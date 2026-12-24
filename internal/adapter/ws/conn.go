@@ -18,6 +18,7 @@ import (
 	"github.com/altessa-s/sncloud-go/internal/port"
 )
 
+// socket is a port.Socket over a WebSocket connection.
 type socket struct {
 	conn   *websocket.Conn
 	closed atomic.Bool
@@ -31,12 +32,15 @@ func (s *socket) Read(ctx context.Context) ([]byte, error) {
 	if err == nil {
 		return data, nil
 	}
+
 	if errors.Is(err, websocket.ErrMessageTooBig) {
 		return nil, &domain.OversizedResponseError{Bytes: readLimit + 1, Limit: readLimit}
 	}
+
 	if status := websocket.CloseStatus(err); status == websocket.StatusNormalClosure || status == websocket.StatusGoingAway {
 		return nil, io.EOF
 	}
+
 	return nil, neterr.Classify(ctx, err)
 }
 
@@ -45,6 +49,7 @@ func (s *socket) Write(ctx context.Context, data []byte) error {
 	if err := s.conn.Write(ctx, websocket.MessageText, data); err != nil {
 		return neterr.Classify(ctx, err)
 	}
+
 	return nil
 }
 
@@ -54,9 +59,11 @@ func (s *socket) Close() error {
 	if !s.closed.CompareAndSwap(false, true) {
 		return nil
 	}
+
 	if err := s.conn.CloseNow(); err != nil && !errors.Is(err, net.ErrClosed) {
 		return neterr.Classify(context.Background(), err)
 	}
+
 	return nil
 }
 

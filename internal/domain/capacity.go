@@ -15,9 +15,12 @@ func (c *Capacity) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &w); err != nil {
 		return err
 	}
+
 	if w.Used == nil || w.Total == nil {
 		return &MalformedResponseError{What: "capacity missing used or total bytes"}
 	}
+
 	*c = Capacity{Used: int64(*w.Used), Total: int64(*w.Total)}
+
 	return nil
 }

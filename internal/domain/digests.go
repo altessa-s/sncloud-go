@@ -16,9 +16,12 @@ import (
 )
 
 const (
+	// digestRandomBytes is the number of random bytes in a generated digest id.
 	digestRandomBytes = 16
-	metaUniqueIDKey   = "unique_identifier"
-	metaAuthorKey     = "author"
+	// metaUniqueIDKey is the metadata key of the unique identifier.
+	metaUniqueIDKey = "unique_identifier"
+	// metaAuthorKey is the metadata key of the author.
+	metaAuthorKey = "author"
 )
 
 // Digest endpoint paths under /api.
@@ -76,7 +79,9 @@ const (
 // NewDigestIdentifier generates a 32-character lowercase hexadecimal identifier.
 func NewDigestIdentifier() string {
 	var b [digestRandomBytes]byte
-	_, _ = rand.Read(b[:]) // crypto/rand.Read cannot fail.
+
+	_, _ = rand.Read(b[:]) // crypto/rand.Read never fails since Go 1.24.
+
 	return hex.EncodeToString(b[:])
 }
 
@@ -96,7 +101,9 @@ func (v *DigestID) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &n); err != nil {
 		return err
 	}
+
 	*v = DigestID(n)
+
 	return nil
 }
 
@@ -118,17 +125,21 @@ func (g *DigestGroup) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &row); err != nil {
 		return err
 	}
+
 	id, err := requiredDigestID(row)
 	if err != nil {
 		return err
 	}
+
 	var uid, name string
 	if s := Text(row["uniqueIdentifier"]); s != nil {
 		uid = *s
 	}
+
 	if s := Text(row["name"]); s != nil {
 		name = *s
 	}
+
 	*g = DigestGroup{
 		ID:               id,
 		UniqueIdentifier: uid,
@@ -139,6 +150,7 @@ func (g *DigestGroup) UnmarshalJSON(b []byte) error {
 		Created:          WireTime(row["creationTime"]),
 		Modified:         WireTime(row["lastModifiedTime"]),
 	}
+
 	return nil
 }
 
@@ -172,31 +184,40 @@ func (d *Digest) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &row); err != nil {
 		return err
 	}
+
 	id, err := requiredDigestID(row)
 	if err != nil {
 		return err
 	}
+
 	meta := Text(row["metadata"])
+
 	uid := Text(row["uniqueIdentifier"])
 	if uid == nil && meta != nil {
 		uid = metadataString(*meta, metaUniqueIDKey)
 	}
+
 	var fileID *FileID
+
 	if raw, ok := row["fileId"]; ok && len(raw) > 0 {
 		var fid FileID
 		if json.Unmarshal(raw, &fid) == nil {
 			fileID = &fid
 		}
 	}
+
 	var srcType *int
+
 	if n := Integer(row["sourceType"]); n != nil {
 		v := int(*n)
 		srcType = &v
 	}
+
 	author := Text(row["author"])
 	if metaAuthor, present := metadataAuthor(meta); present {
 		author = metaAuthor
 	}
+
 	*d = Digest{
 		ID:                   id,
 		UniqueIdentifier:     uid,
@@ -217,6 +238,7 @@ func (d *Digest) UnmarshalJSON(b []byte) error {
 		Created:              WireTime(row["creationTime"]),
 		Modified:             WireTime(row["lastModifiedTime"]),
 	}
+
 	return nil
 }
 
@@ -238,15 +260,19 @@ func (f *DigestFingerprint) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &row); err != nil {
 		return err
 	}
+
 	id, err := requiredDigestID(row)
 	if err != nil {
 		return err
 	}
+
 	hwMD5 := Text(row["handwriteMd5"])
 	if hwMD5 == nil {
 		hwMD5 = Text(row["handwriteMD5"])
 	}
+
 	var author *string
+
 	if rawMap, ok := row["metadataMap"]; ok && len(rawMap) > 0 {
 		var metaMap map[string]jsontext.Value
 		if json.Unmarshal(rawMap, &metaMap) == nil {
@@ -258,6 +284,7 @@ func (f *DigestFingerprint) UnmarshalJSON(b []byte) error {
 			}
 		}
 	}
+
 	*f = DigestFingerprint{
 		ID:              id,
 		MD5Hash:         Text(row["md5Hash"]),
@@ -266,6 +293,7 @@ func (f *DigestFingerprint) UnmarshalJSON(b []byte) error {
 		Modified:        WireTime(row["lastModifiedTime"]),
 		Author:          author,
 	}
+
 	return nil
 }
 
@@ -281,15 +309,19 @@ func (t *DigestTag) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &row); err != nil {
 		return err
 	}
+
 	id, err := requiredDigestID(row)
 	if err != nil {
 		return err
 	}
+
 	name, err := optionalString(row, "name")
 	if err != nil {
 		return err
 	}
+
 	*t = DigestTag{ID: id, Name: name}
+
 	return nil
 }
 
@@ -325,11 +357,13 @@ func ValidateDigestDraft(d DigestDraft) error {
 	if d.Tags == nil {
 		return nil
 	}
+
 	for _, tag := range *d.Tags {
 		if err := ValidateDigestTag(tag); err != nil {
 			return err
 		}
 	}
+
 	return nil
 }
 
@@ -338,6 +372,7 @@ func ValidateDigestTag(name string) error {
 	if strings.Contains(name, ",") {
 		return &MalformedResponseError{What: fmt.Sprintf("a digest tag may not contain a comma: %q", name)}
 	}
+
 	return nil
 }
 
@@ -368,6 +403,7 @@ type DigestFingerprintFields struct {
 // md5Hash, so matching the tablet's order keeps sync hashes consistent.
 func ComputeDigestFingerprint(f DigestFingerprintFields) string {
 	var b strings.Builder
+
 	writeOpt := func(s *string) {
 		if s != nil {
 			b.WriteString(*s)
@@ -375,13 +411,16 @@ func ComputeDigestFingerprint(f DigestFingerprintFields) string {
 	}
 	writeOpt(f.Content)
 	writeOpt(f.Group)
+
 	if f.SourceType != nil {
 		b.WriteString(strconv.Itoa(*f.SourceType))
 	}
+
 	writeOpt(f.SourcePath)
 	writeOpt(f.Metadata)
 	writeOpt(f.Comment)
 	writeOpt(f.HandwritingName)
+
 	return MD5Hex([]byte(b.String()))
 }
 
@@ -391,12 +430,14 @@ func ComputeDigestFingerprint(f DigestFingerprintFields) string {
 // Number spellings are retained exactly, including large integers and trailing zeros.
 func MergeDigestMetadata(metadata, uniqueIdentifier, author *string) (string, error) {
 	obj := make(map[string]jsontext.Value)
+
 	if metadata != nil && *metadata != "" {
 		trimmed := strings.TrimSpace(*metadata)
 		if !strings.HasPrefix(trimmed, "{") || json.Unmarshal([]byte(trimmed), &obj) != nil {
 			return "", &MalformedResponseError{What: "a digest's metadata must be a JSON object"}
 		}
 	}
+
 	if uniqueIdentifier != nil {
 		existing, ok := obj[metaUniqueIDKey]
 		if !ok || existing.Kind() == 'n' {
@@ -404,16 +445,20 @@ func MergeDigestMetadata(metadata, uniqueIdentifier, author *string) (string, er
 			if err != nil {
 				return "", err
 			}
+
 			obj[metaUniqueIDKey] = raw
 		}
 	}
+
 	if author != nil {
 		raw, err := json.Marshal(*author)
 		if err != nil {
 			return "", err
 		}
+
 		obj[metaAuthorKey] = raw
 	}
+
 	for k, v := range obj {
 		vc := append(jsontext.Value(nil), v...)
 		// Sort nested objects without normalizing number spellings or precision.
@@ -421,30 +466,37 @@ func MergeDigestMetadata(metadata, uniqueIdentifier, author *string) (string, er
 			obj[k] = vc
 		}
 	}
+
 	out, err := json.Marshal(obj, json.Deterministic(true))
 	if err != nil {
 		return "", err
 	}
+
 	return string(out), nil
 }
 
+// requiredDigestID returns the digest id of row, or an error when it is missing.
 func requiredDigestID(row map[string]jsontext.Value) (DigestID, error) {
 	raw, ok := row["id"]
 	if !ok || len(raw) == 0 || raw.Kind() == 'n' {
 		return 0, fmt.Errorf("missing id")
 	}
+
 	var id DigestID
 	if err := json.Unmarshal(raw, &id); err != nil {
 		return 0, err
 	}
+
 	return id, nil
 }
 
+// metadataString returns the value of key in the JSON metadata, or nil when it is missing.
 func metadataString(metadata, key string) *string {
 	var obj map[string]jsontext.Value
 	if !strings.HasPrefix(strings.TrimSpace(metadata), "{") || json.Unmarshal([]byte(metadata), &obj) != nil {
 		return nil
 	}
+
 	return Text(obj[key])
 }
 
@@ -455,22 +507,28 @@ func metadataAuthor(metadata *string) (author *string, present bool) {
 	if metadata == nil {
 		return nil, false
 	}
+
 	var obj map[string]jsontext.Value
 	if !strings.HasPrefix(strings.TrimSpace(*metadata), "{") || json.Unmarshal([]byte(*metadata), &obj) != nil {
 		return nil, false
 	}
+
 	raw, ok := obj[metaAuthorKey]
 	if !ok {
 		return nil, false
 	}
+
 	return Text(raw), true
 }
 
+// splitDigestTags splits the tag list in raw into tags.
 func splitDigestTags(raw *string) []string {
 	if raw == nil || *raw == "" {
 		return []string{}
 	}
+
 	parts := strings.Split(*raw, ",")
+
 	tags := make([]string, 0, len(parts))
 	for _, p := range parts {
 		trimmed := strings.TrimSpace(p)
@@ -478,5 +536,6 @@ func splitDigestTags(raw *string) []string {
 			tags = append(tags, trimmed)
 		}
 	}
+
 	return tags
 }

@@ -52,6 +52,7 @@ func FromHTTP(status int, path, retryAfter string, now time.Time) error {
 		return ErrSessionExpired
 	case status == statusTooManyRequests:
 		retryAfter = strings.TrimSpace(retryAfter)
+
 		n, err := strconv.ParseFloat(retryAfter, 64)
 		if err != nil {
 			// Accept the three HTTP date forms without coupling the domain to net/http.
@@ -62,6 +63,7 @@ func FromHTTP(status int, path, retryAfter string, now time.Time) error {
 				}
 			}
 		}
+
 		return &RateLimitedError{
 			RetryAfter:    n,
 			HasRetryAfter: err == nil && !math.IsNaN(n) && !math.IsInf(n, 0) && n >= 0,

@@ -20,14 +20,18 @@ import (
 )
 
 const (
-	methodPost           = "POST"
-	uploadIDParam        = "uploadId"
+	// methodPost is the HTTP POST method.
+	methodPost = "POST"
+	// uploadIDParam is the query parameter that names an upload.
+	uploadIDParam = "uploadId"
+	// statusPartialContent is the HTTP status of a partial answer.
 	statusPartialContent = 206
 	// DownloadLimit bounds a download whose size the service did not declare.
 	DownloadLimit = domain.DownloadLimit
 	// ChunkSize matches the tablet's eight-mebibyte upload parts.
-	ChunkSize      int64 = 8 * 1024 * 1024
-	cleanupTimeout       = 5 * time.Second
+	ChunkSize int64 = 8 * 1024 * 1024
+	// cleanupTimeout is how long cleanup after a failed transfer may take.
+	cleanupTimeout = 5 * time.Second
 )
 
 // Transfers moves bytes through the same transport as the protocol channel.
@@ -42,6 +46,7 @@ func New(t port.Transport, clock port.Clock, policy domain.RetryPolicy) *Transfe
 	return &Transfers{transport: t, clock: clock, policy: policy}
 }
 
+// malformed returns a malformed-response error that names what.
 func malformed(what string) error { return &domain.MalformedResponseError{What: what} }
 
 // accepted classifies storage errors without invalidating the account session.
@@ -51,10 +56,12 @@ func accepted(r port.Response, target string, now time.Time) error {
 	if err != nil {
 		return malformed("invalid storage URL")
 	}
+
 	err = domain.FromHTTP(r.Status, u.Path, r.Header.Get("Retry-After"), now)
 	if errors.Is(err, domain.ErrSessionExpired) {
 		return &domain.HTTPError{Status: r.Status, Path: u.Path}
 	}
+
 	return err
 }
 
@@ -65,6 +72,7 @@ func storageURL(target string) (*url.URL, error) {
 	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") {
 		return nil, malformed("invalid storage URL")
 	}
+
 	return u, nil
 }
 
@@ -74,6 +82,7 @@ func ServedFrom(target, host string) string {
 	if err != nil || !strings.HasPrefix(u.Path, "/api/oss/") {
 		return target
 	}
+
 	return moved(target, host)
 }
 
@@ -83,13 +92,16 @@ func moved(target, host string) string {
 	if err != nil {
 		return target
 	}
+
 	base, err := url.Parse(host)
 	if err != nil || base.Host == "" || base.Scheme == "" {
 		return target
 	}
+
 	u.Scheme = base.Scheme
 	u.Host = base.Host
 	u.User = nil
+
 	return u.String()
 }
 
@@ -97,11 +109,14 @@ func moved(target, host string) string {
 // Storage requests never use this helper: a storage refusal cannot expire a login.
 func Authorized(ctx context.Context, ch port.Channel, s port.FileSession, call port.Call, pin *domain.CredentialPin, out any) error {
 	epoch := ch.Epoch()
+
 	token, err := s.AccessToken(pin)
 	if err != nil {
 		return err
 	}
+
 	call.Token = token
+
 	call.Epoch = &epoch
 	if !call.Web {
 		call.Header, err = s.AppHeaders(token, true)
@@ -109,9 +124,11 @@ func Authorized(ctx context.Context, ch port.Channel, s port.FileSession, call p
 			return err
 		}
 	}
+
 	err = ch.Call(ctx, call, out)
 	if errors.Is(err, domain.ErrSessionExpired) {
 		s.Invalidate(token)
 	}
+
 	return err
 }

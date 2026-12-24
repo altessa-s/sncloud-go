@@ -10,4 +10,5 @@ import (
 	"github.com/altessa-s/sncloud-go/internal/testutil"
 )
 
+// TestMain runs the package tests through testutil.Main, which also fails an otherwise passing run if a goroutine stays blocked.
 func TestMain(m *testing.M) { testutil.Main(m, nil) }

@@ -16,11 +16,14 @@ import (
 	"github.com/altessa-s/sncloud-go/internal/porttest"
 )
 
+// TestBuildBothCloudFlavors pins that Build wired against the official and the private cloud doubles can log in and log out through
+// the real transport.
 func TestBuildBothCloudFlavors(t *testing.T) {
 	for _, flavor := range []clouddouble.Flavor{clouddouble.Official, clouddouble.Private} {
 		t.Run(string(flavor), func(t *testing.T) {
 			cloud := clouddouble.New(flavor)
 			defer cloud.Close()
+
 			parts := Build(Config{
 				Secrets:      &porttest.Secrets{},
 				Endpoints:    cloud.Endpoints(),
@@ -28,10 +31,12 @@ func TestBuildBothCloudFlavors(t *testing.T) {
 				Policy:       domain.DefaultRetryPolicy(),
 			})
 			defer parts.Transport.CloseIdleConnections()
+
 			out, err := parts.Session.LogIn(context.Background(), "synthetic@example.com", "synthetic-password", nil)
 			if err != nil || out != domain.LoggedIn {
 				t.Fatal(out, err)
 			}
+
 			if err := parts.Session.LogOut(context.Background()); err != nil {
 				t.Fatal(err)
 			}

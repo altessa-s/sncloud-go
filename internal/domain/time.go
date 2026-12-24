@@ -15,7 +15,9 @@ func Milliseconds(b []byte) *time.Time {
 	if json.Unmarshal(b, &n) != nil {
 		return nil
 	}
+
 	t := time.UnixMilli(int64(n))
+
 	return &t
 }
 
@@ -25,17 +27,21 @@ func Instant(b []byte) *time.Time {
 		if t.UnixMilli() == 0 {
 			return nil
 		}
+
 		return t
 	}
+
 	var s string
 	if json.Unmarshal(b, &s) != nil {
 		return nil
 	}
+
 	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05.999-0700", "2006-01-02 15:04:05"} {
 		if t, err := time.Parse(layout, s); err == nil {
 			return &t
 		}
 	}
+
 	return nil
 }
 
@@ -45,5 +51,6 @@ func WireTime(b []byte) *time.Time {
 	if t == nil || t.UnixMilli() == 0 {
 		return nil
 	}
+
 	return t
 }

@@ -12,14 +12,17 @@ import (
 	"github.com/altessa-s/sncloud-go/internal/port"
 )
 
+// pending is a login step that waits for a code.
 type pending struct {
 	attempt, epoch, revision uint64
 	account, key             string
 }
 
+// verification returns the pending login step and the headers for the verification call.
 func (s *Session) verification(needsKey bool) (pending, port.Header, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	if s.pending == nil || !strings.Contains(s.pending.account, "@") || needsKey && s.pending.key == "" {
 		return pending{}, nil, domain.ErrNoVerificationPending
 	}
@@ -28,7 +31,9 @@ func (s *Session) verification(needsKey bool) (pending, port.Header, error) {
 	if !needsKey {
 		s.pending.revision++
 	}
+
 	h, err := s.appHeaders("", false)
+
 	return *s.pending, h, err
 }
 
@@ -38,9 +43,11 @@ func (s *Session) SendVerificationCode(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+
 	var answer struct {
 		Key *string `json:"validCodeKey"`
 	}
+
 	err = s.channel.Call(ctx, port.Call{
 		Path:    domain.PathMailCode,
 		Body:    mailCodeRequest{Email: p.account, Language: domain.Language},
@@ -50,16 +57,21 @@ func (s *Session) SendVerificationCode(ctx context.Context) error {
 	}, &answer)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	if p.attempt != s.attempt || s.pending == nil || s.pending.revision != p.revision {
 		return domain.ErrNoVerificationPending
 	}
+
 	if err != nil {
 		return err
 	}
+
 	if answer.Key == nil || *answer.Key == "" {
 		return &domain.MalformedResponseError{What: "code request has no validCodeKey"}
 	}
+
 	s.pending.key = *answer.Key
+
 	return nil
 }
 
@@ -70,6 +82,7 @@ func (s *Session) Verify(ctx context.Context, code string) error {
 	if err != nil {
 		return err
 	}
+
 	code = strings.TrimSpace(code)
 	err = s.channel.Call(ctx, port.Call{
 		Path:   domain.PathCheckCode,
@@ -82,18 +95,23 @@ func (s *Session) Verify(ctx context.Context, code string) error {
 		s.mu.Unlock()
 		return domain.ErrNoVerificationPending
 	}
+
 	if err != nil {
 		s.mu.Unlock()
 		return err
 	}
+
 	id, err := s.identity()
 	s.mu.Unlock()
+
 	if err != nil {
 		return err
 	}
+
 	var answer struct {
 		Token string `json:"token"`
 	}
+
 	err = s.channel.Call(ctx, port.Call{
 		Path:    domain.PathCodeLogin,
 		Body:    codeLoginRequest{Equipment: appEquipment, Code: code, Key: p.key, Devices: id.Platform, Email: p.account},
@@ -103,15 +121,20 @@ func (s *Session) Verify(ctx context.Context, code string) error {
 	}, &answer)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	if p.attempt != s.attempt || s.pending == nil || s.pending.revision != p.revision || s.pending.key != p.key {
 		return domain.ErrNoVerificationPending
 	}
+
 	if err != nil {
 		return err
 	}
+
 	if err := s.keep(answer.Token, p.account, p.attempt); err != nil {
 		return err
 	}
+
 	s.pending = nil
+
 	return nil
 }

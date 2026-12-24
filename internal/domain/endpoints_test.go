@@ -8,16 +8,22 @@ import (
 	"testing"
 )
 
+// TestKnowsWhoWantsXSRF pins that the official cloud uses separate app and web hosts and sends XSRF tokens on web calls,
+// while a private cloud uses one host without XSRF.
 func TestKnowsWhoWantsXSRF(t *testing.T) {
 	e := Official()
 	if e.App("x") != "https://viewer.supernote.com/api/x" || e.Web("x") != "https://cloud.supernote.com/api/x" || !e.WebUsesXSRF {
 		t.Fatal(e)
 	}
+
 	p := PrivateCloud("http://nas.example:8080", false)
 	if p.AppHost != p.WebHost || p.WebUsesXSRF || p.Validate() != nil {
 		t.Fatal(p)
 	}
 }
+
+// TestGuardsTheHostOverride pins that the SNCLOUD_HOST override is honoured for https and loopback http hosts
+// and ignored for plain-http remote hosts, malformed values and hosts with credentials, and that SNCLOUD_XSRF=off disables XSRF.
 func TestGuardsTheHostOverride(t *testing.T) {
 	for _, tc := range []struct {
 		host   string
@@ -35,6 +41,7 @@ func TestGuardsTheHostOverride(t *testing.T) {
 			t.Fatal(tc, got)
 		}
 	}
+
 	if EndpointsFromEnvironment(map[string]string{"SNCLOUD_XSRF": "off"}).WebUsesXSRF {
 		t.Fatal("xsrf override")
 	}

@@ -15,13 +15,16 @@ func (c *Client) RecycleBin(ctx context.Context, order domain.SortOrder, ascendi
 	if order == "" {
 		order = domain.SortTime
 	}
+
 	pin := c.session.Pin()
 	all, err := pages(func(page int) ([]domain.RecycledEntry, *domain.WireInt64, *domain.WireInt64, error) {
 		var out struct {
 			Entries []domain.RecycledEntry `json:"recycleFileVOList"`
 			Total   *domain.WireInt64      `json:"total"`
 		}
+
 		err := c.call(ctx, "file/recycle/list/query", ordering(order, ascending, page), false, pin, &out)
+
 		return out.Entries, out.Total, nil, err
 	})
 	// Repeated identifiers can carry updated metadata; retain the last observation.
@@ -43,9 +46,11 @@ func (c *Client) recycle(ctx context.Context, path string, ids []domain.FileID) 
 	if len(ids) == 0 {
 		return nil
 	}
+
 	body := struct {
 		IDs []domain.FileID `json:"idList"`
 	}{domain.UniqueLast(ids, func(id domain.FileID) domain.FileID { return id })}
+
 	return c.call(ctx, path, body, true, nil, nil)
 }
 

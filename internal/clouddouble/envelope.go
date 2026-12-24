@@ -13,6 +13,7 @@ import (
 // Reply writes a flat envelope with additional payload fields.
 func Reply(w http.ResponseWriter, fields map[string]any) {
 	w.Header().Set("Content-Type", "application/json")
+
 	out := map[string]any{"success": true}
 	maps.Copy(out, fields)
 	// The client may have canceled; a failed response write needs no retry.

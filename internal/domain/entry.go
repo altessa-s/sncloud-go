@@ -11,6 +11,7 @@ import (
 	"time"
 )
 
+// missingEntryID is the reason given for an entry without an id.
 const missingEntryID = "entry has no identifier"
 
 // Entry describes a web file or folder, identified independently of its name.
@@ -41,20 +42,25 @@ func (e *Entry) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &w); err != nil {
 		return err
 	}
+
 	if w.ID == nil {
 		return &MalformedResponseError{What: missingEntryID}
 	}
+
 	if w.Name == nil {
 		return &MalformedResponseError{What: "entry has no filename"}
 	}
+
 	*e = Entry{ID: *w.ID, Name: *w.Name, Size: Integer(w.Size),
 		MD5: strings.ToLower(w.MD5), Created: Milliseconds(w.Created), Modified: Milliseconds(w.Modified), ParentName: w.ParentName}
 	if w.ParentID != nil {
 		e.ParentID = *w.ParentID
 	}
+
 	if w.Folder != nil {
 		e.IsFolder = bool(*w.Folder)
 	}
+
 	return nil
 }
 
@@ -76,19 +82,24 @@ func (f *Folder) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &w); err != nil {
 		return err
 	}
+
 	if w.ID == nil {
 		return &MalformedResponseError{What: missingEntryID}
 	}
+
 	*f = Folder{ID: *w.ID}
 	if n := Integer(w.Parent); n != nil {
 		f.ParentID = FileID(*n)
 	}
+
 	if n := Text(w.Name); n != nil {
 		f.Name = *n
 	}
+
 	if n := Flag(w.Empty); n != nil {
 		f.HasSubfolders = !*n
 	}
+
 	return nil
 }
 
@@ -135,11 +146,13 @@ func (u *User) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &w); err != nil {
 		return err
 	}
+
 	*u = User{ID: Integer(w.ID), Name: w.Name, Email: w.Email, Phone: w.Phone, AvatarURL: w.Avatar}
 	if s := Text(w.Country); s != nil {
 		u.CountryCode = *s
 	} else if n := Integer(w.Country); n != nil {
 		u.CountryCode = FileID(*n).String()
 	}
+
 	return nil
 }

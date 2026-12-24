@@ -9,8 +9,11 @@ import (
 	"testing"
 )
 
+// TestStripsCredentialsOffOrigin pins the redirect policy: the access token header is stripped on a cross-host GET, kept on the same
+// origin, and a cross-host POST or a downgrade to http is refused.
 func TestStripsCredentialsOffOrigin(t *testing.T) {
 	tr := newTestTransport(t, Config{})
+
 	for _, tc := range []struct {
 		from, to, method string
 		refuse, strip    bool
@@ -26,10 +29,12 @@ func TestStripsCredentialsOffOrigin(t *testing.T) {
 		// These literal test URLs and methods are valid; no I/O happens here.
 		next, _ := http.NewRequest(tc.method, tc.to, nil)
 		next.Header.Set("x-access-token", "synthetic")
+
 		err := tr.redirect(next, []*http.Request{previous})
 		if (err != nil) != tc.refuse {
 			t.Fatal(tc, err)
 		}
+
 		if !tc.refuse && (next.Header.Get("x-access-token") == "") != tc.strip {
 			t.Fatal(tc, next.Header)
 		}

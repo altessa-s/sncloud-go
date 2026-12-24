@@ -11,6 +11,7 @@ import (
 	"github.com/altessa-s/sncloud-go/internal/domain"
 )
 
+// releaseTimeout is how long releasing a lock may take after the caller gave up.
 const releaseTimeout = 5 * time.Second
 
 // WithSyncLock runs body under the account lock. Cleanup survives cancellation,
@@ -20,6 +21,7 @@ func (c *Client) WithSyncLock(ctx context.Context, body func(context.Context, bo
 	if err != nil {
 		return err
 	}
+
 	if !c.session.ClaimSyncLock(name) {
 		return domain.ErrSyncLocked
 	}
@@ -27,22 +29,27 @@ func (c *Client) WithSyncLock(ctx context.Context, body func(context.Context, bo
 	// Release belongs to the login that acquired the lock. A later login must
 	// never send the previous account's release with its own token.
 	pin := c.session.Pin()
+
 	var out struct {
 		HasData *domain.WireFlag `json:"synType"`
 	}
 	if err = c.call(ctx, "file/2/files/synchronous/start", device{name}, true, pin, &out); err != nil {
 		return err
 	}
+
 	succeeded := false
+
 	defer func() {
 		// Cancellation (or panic unwinding) must still release the remote lock;
 		// the independent deadline bounds the extra time spent cleaning up.
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTimeout)
 		defer cancel()
+
 		flag := "N"
 		if succeeded {
 			flag = "Y"
 		}
+
 		finish := struct {
 			device
 			Flag string `json:"flag"`
@@ -53,8 +60,10 @@ func (c *Client) WithSyncLock(ctx context.Context, body func(context.Context, bo
 			err = release
 		}
 	}()
+
 	hasData := out.HasData == nil || bool(*out.HasData)
 	err = body(ctx, hasData)
 	succeeded = err == nil
+
 	return err
 }

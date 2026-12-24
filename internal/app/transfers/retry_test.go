@@ -17,13 +17,17 @@ import (
 	"github.com/altessa-s/sncloud-go/internal/porttest"
 )
 
+// backoffClock is a clock double that runs a hook on every sleep, so a test can change state during a retry backoff.
 type backoffClock struct {
 	porttest.Clock
 	during func()
 }
 
+// Sleep runs the hook and returns at once without waiting.
 func (c *backoffClock) Sleep(context.Context, time.Duration) error { c.during(); return nil }
 
+// TestPartRetryRefreshesSignatureAndPinsGeneration pins that a part retried after HTTP 503 gets a freshly requested signature, and that if the
+// login changed during the backoff the part is not sent again and fails with ErrNotLoggedIn.
 func TestPartRetryRefreshesSignatureAndPinsGeneration(t *testing.T) {
 	for _, changeLogin := range []bool{false, true} {
 		t.Run(map[bool]string{false: "expired signature", true: "changed generation"}[changeLogin], func(t *testing.T) {
@@ -41,6 +45,7 @@ func TestPartRetryRefreshesSignatureAndPinsGeneration(t *testing.T) {
 			expired := false
 			clk.during = func() {
 				expired = true
+
 				if changeLogin {
 					_ = sess.LogOut(t.Context())
 				}
@@ -51,11 +56,13 @@ func TestPartRetryRefreshesSignatureAndPinsGeneration(t *testing.T) {
 					if !expired || r.Header.Get("Authorization") != "fresh" || r.Header.Get("x-amz-date") != "new" {
 						t.Fatalf("expired credentials reused: %v", r.Header)
 					}
+
 					return port.Response{Status: 200}, nil
 				}},
 			}}
 			tr := New(storage, clk, policy)
 			o := source(t, []byte("part"))
+
 			_, err := tr.s3(t.Context(), "https://storage.invalid/key", SigningRequest{Method: "PUT", Key: "key", Params: map[string]string{"partNumber": "1"}}, signer, o.File, nil, nil, false)
 			if changeLogin {
 				if !errors.Is(err, domain.ErrNotLoggedIn) || len(storage.Calls()) != 1 {

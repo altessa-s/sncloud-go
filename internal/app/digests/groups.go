@@ -15,15 +15,19 @@ func (c *Client) Groups(ctx context.Context) ([]domain.DigestGroup, error) {
 	return c.groups(ctx, c.session.Pin())
 }
 
+// groups returns the digest groups.
 func (c *Client) groups(ctx context.Context, pin *domain.CredentialPin) ([]domain.DigestGroup, error) {
 	extract := func(p pageAnswer[domain.Marked[domain.DigestGroup]]) []domain.Marked[domain.DigestGroup] {
 		return p.SummaryDOList
 	}
+
 	rows, err := collectPages(c, ctx, domain.PathDigestGroups, "", pin, extract)
 	if err != nil {
 		return nil, err
 	}
+
 	rows = domain.UniqueLast(rows, func(r domain.Marked[domain.DigestGroup]) domain.DigestID { return r.Value.ID })
+
 	return domain.LiveValues(rows), nil
 }
 
@@ -34,8 +38,11 @@ func (c *Client) CreateGroup(ctx context.Context, name string, description *stri
 	if uid == "" {
 		uid = domain.NewDigestIdentifier()
 	}
+
 	stamp := c.clock.Now().UnixMilli()
+
 	var made madeAnswer
+
 	err := c.call(ctx, domain.PathAddDigestGroup, methodPost, newGroupRequest{
 		UniqueIdentifier: uid,
 		Name:             name,
@@ -47,6 +54,7 @@ func (c *Client) CreateGroup(ctx context.Context, name string, description *stri
 	if err != nil {
 		return 0, err
 	}
+
 	return made.identifier()
 }
 
@@ -55,22 +63,29 @@ func (c *Client) CreateGroup(ctx context.Context, name string, description *stri
 // so md5(uniqueIdentifier+name) stays consistent with tablet sync.
 func (c *Client) UpdateGroup(ctx context.Context, id domain.DigestID, name string, description *string) error {
 	pin := c.session.Pin()
+
 	groups, err := c.groups(ctx, pin)
 	if err != nil {
 		return err
 	}
+
 	var uid string
+
 	found := false
+
 	for _, g := range groups {
 		if g.ID == id {
 			uid = g.UniqueIdentifier
 			found = true
+
 			break
 		}
 	}
+
 	if !found {
 		return &domain.NotFoundError{Code: "E0339"}
 	}
+
 	return c.call(ctx, domain.PathUpdateDigestGroup, methodPut, groupChangeRequest{
 		ID:               id,
 		Name:             name,

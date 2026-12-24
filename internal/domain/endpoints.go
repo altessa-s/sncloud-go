@@ -22,6 +22,7 @@ type Endpoints struct {
 	PrivateCloud bool
 }
 
+// cleartextScheme is the URL scheme that sends no encryption.
 const cleartextScheme = "http"
 
 // AccountPage is the account-management website.
@@ -49,9 +50,11 @@ func PrivateCloud(host string, usesXSRF bool) Endpoints {
 // New never reads SNCLOUD_HOST implicitly.
 func EndpointsFromEnvironment(env map[string]string) Endpoints {
 	e := Official()
+
 	u, err := url.Parse(env["SNCLOUD_HOST"])
 	if err == nil && u.Hostname() != "" && u.User == nil {
 		host := strings.ToLower(u.Hostname())
+
 		scheme := strings.ToLower(u.Scheme)
 		if scheme == "https" || scheme == cleartextScheme && (host == "localhost" || host == "127.0.0.1" || host == "::1") {
 			e.AppHost = u.String()
@@ -59,10 +62,12 @@ func EndpointsFromEnvironment(env map[string]string) Endpoints {
 			e.SocketHost = u.String()
 		}
 	}
+
 	switch strings.ToLower(env["SNCLOUD_XSRF"]) {
 	case "off", "0", "false", "no":
 		e.WebUsesXSRF = false
 	}
+
 	return e
 }
 
@@ -79,9 +84,11 @@ func (e Endpoints) Validate() error {
 			return fmt.Errorf("sncloud: public endpoint requires HTTPS")
 		}
 	}
+
 	return nil
 }
 
+// loopback reports whether host is a loopback address or name.
 func loopback(host string) bool {
 	ip, err := netip.ParseAddr(host)
 	return strings.EqualFold(host, "localhost") || err == nil && ip.IsLoopback()

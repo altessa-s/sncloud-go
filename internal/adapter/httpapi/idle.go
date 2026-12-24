@@ -34,9 +34,11 @@ type idleWatch struct {
 func watchIdle(src io.Reader, after time.Duration, stall context.CancelCauseFunc) *idleWatch {
 	w := &idleWatch{src: src, stall: stall, after: after}
 	w.timer = time.AfterFunc(after, w.fire)
+
 	return w
 }
 
+// fire marks the watch expired and cancels the request.
 func (w *idleWatch) fire() {
 	w.expired.Store(true)
 	// Cancellation unblocks the transport read; marking first preserves timeout
@@ -44,6 +46,7 @@ func (w *idleWatch) fire() {
 	w.stall(errIdleRead)
 }
 
+// stop cancels the idle timer.
 func (w *idleWatch) stop() { w.timer.Stop() }
 
 // Read restarts the silence deadline only after bytes arrive.
@@ -53,5 +56,6 @@ func (w *idleWatch) Read(p []byte) (int, error) {
 	if n > 0 {
 		w.timer.Reset(w.after)
 	}
+
 	return n, err
 }

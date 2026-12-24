@@ -208,7 +208,7 @@ rather than following a login made elsewhere; a new operation may use the replac
 A Client notices an external logout at its next authenticated step, not asynchronously. A failed store write may have changed storage:
 the Client that observed it blocks authentication until a complete login succeeds and attempts token cleanup, reporting any cleanup error.
 That block is local to that Client. Other Clients can read the persisted token, so repair uncertain storage before starting new work after
-an external write failure. Store reads occur at each authenticated step and can now surface read errors even with a cached token.
+an external write failure. Store reads occur at each authenticated step and can surface read errors even with a cached token.
 Already-issued requests are not canceled by these state changes.
 
 ### Hosts, transport and security
@@ -228,7 +228,7 @@ func connect(store sncloud.SecretStore) (*sncloud.Client, error) {
 ```
 
 Use the server's actual XSRF requirement for the second argument. `PrivateCloud` shares one origin, allows cleartext HTTP and disables the
-built-in SSRF dial guard for **all** destinations, including advertised storage hosts. The caller vouches for those hosts.
+built-in SSRF dial guard for all destinations, including advertised storage hosts. The caller vouches for those hosts.
 Otherwise endpoint validation requires HTTPS except on localhost or a loopback IP. Allowing loopback HTTP in validation does not disable the
 dial guard: the built-in public-cloud transport still refuses private, loopback and link-local addresses.
 

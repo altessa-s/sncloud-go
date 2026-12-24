@@ -10,6 +10,7 @@ import (
 	"github.com/altessa-s/sncloud-go/internal/domain"
 )
 
+// TestSecrets pins that the in-memory Secrets store returns a kept access token and returns nothing after Discard.
 func TestSecrets(t *testing.T) {
 	s := &Secrets{}
 	if err := s.Keep("synthetic", domain.AccessToken); err != nil {
@@ -19,6 +20,7 @@ func TestSecrets(t *testing.T) {
 	if got, _ := s.Secret(domain.AccessToken); got != "synthetic" {
 		t.Fatal(got)
 	}
+
 	if err := s.Discard(domain.AccessToken); err != nil {
 		t.Fatal(err)
 	}
@@ -26,5 +28,4 @@ func TestSecrets(t *testing.T) {
 	if got, _ := s.Secret(domain.AccessToken); got != "" {
 		t.Fatal(got)
 	}
-
 }

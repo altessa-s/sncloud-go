@@ -54,27 +54,33 @@ func New(store SecretStore, opts ...Option) (*Client, error) {
 	if store == nil {
 		return nil, errors.New("sncloud: secret store is required")
 	}
+
 	v := reflect.ValueOf(store)
 	if (v.Kind() == reflect.Pointer || v.Kind() == reflect.Map || v.Kind() == reflect.Interface) && v.IsNil() {
 		return nil, errors.New("sncloud: secret store is required")
 	}
+
 	filtered := make([]Option, 0, len(opts))
 	for _, o := range opts {
 		if o != nil {
 			filtered = append(filtered, o)
 		}
 	}
+
 	cfg := newOptions(filtered...)
 	if err := cfg.endpoints.Validate(); err != nil {
 		return nil, err
 	}
+
 	parts := wiring.Build(wiring.Config{
 		Secrets:      store,
 		Endpoints:    cfg.endpoints,
 		RoundTripper: cfg.roundTripper,
+		RootCAs:      cfg.rootCAs,
 		Logger:       cfg.logger,
 		Policy:       cfg.retryPolicy,
 	})
+
 	return &Client{
 		files:     parts.Files,
 		device:    parts.Device,

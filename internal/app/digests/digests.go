@@ -16,11 +16,14 @@ func (c *Client) List(ctx context.Context, groupIdentifier string) ([]domain.Dig
 	extract := func(p pageAnswer[domain.Marked[domain.Digest]]) []domain.Marked[domain.Digest] {
 		return p.SummaryDOList
 	}
+
 	rows, err := collectPages(c, ctx, domain.PathDigests, groupIdentifier, c.session.Pin(), extract)
 	if err != nil {
 		return nil, err
 	}
+
 	rows = domain.UniqueLast(rows, func(r domain.Marked[domain.Digest]) domain.DigestID { return r.Value.ID })
+
 	return domain.LiveValues(rows), nil
 }
 
@@ -30,14 +33,17 @@ func (c *Client) ByID(ctx context.Context, ids []domain.DigestID) ([]domain.Dige
 	return c.byID(ctx, ids, nil)
 }
 
+// byID returns the digests with the given ids.
 func (c *Client) byID(ctx context.Context, ids []domain.DigestID, pin *domain.CredentialPin) ([]domain.Digest, error) {
 	if len(ids) == 0 {
 		return []domain.Digest{}, nil
 	}
+
 	var ans digestListAnswer
 	if err := c.call(ctx, domain.PathDigestsByID, methodPost, byIDsRequest{IDs: ids}, false, pin, &ans); err != nil {
 		return nil, err
 	}
+
 	if ans.SummaryDOList == nil {
 		return []domain.Digest{}, nil
 	}
@@ -46,11 +52,13 @@ func (c *Client) byID(ctx context.Context, ids []domain.DigestID, pin *domain.Cr
 	for _, id := range ids {
 		requested[id] = struct{}{}
 	}
+
 	for i := range ans.SummaryDOList {
 		if _, ok := requested[ans.SummaryDOList[i].ID]; !ok {
 			return nil, &domain.MalformedResponseError{What: "digest lookup returned an unrequested identifier"}
 		}
 	}
+
 	return ans.SummaryDOList, nil
 }
 
@@ -58,10 +66,12 @@ func (c *Client) byID(ctx context.Context, ids []domain.DigestID, pin *domain.Cr
 // across all groups when groupIdentifier is empty.
 func (c *Client) Fingerprints(ctx context.Context, groupIdentifier string) ([]domain.DigestFingerprint, error) {
 	extract := func(p pageAnswer[domain.DigestFingerprint]) []domain.DigestFingerprint { return p.SummaryInfoVOList }
+
 	rows, err := collectPages(c, ctx, domain.PathDigestHashes, groupIdentifier, c.session.Pin(), extract)
 	if err != nil {
 		return nil, err
 	}
+
 	return domain.UniqueLast(rows, func(f domain.DigestFingerprint) domain.DigestID { return f.ID }), nil
 }
 
@@ -73,33 +83,42 @@ func (c *Client) Create(ctx context.Context, draft domain.DigestDraft) (domain.D
 	if err := domain.ValidateDigestDraft(draft); err != nil {
 		return 0, err
 	}
+
 	uid := draft.UniqueIdentifier
 	if uid == "" {
 		uid = domain.NewDigestIdentifier()
 	}
+
 	if draft.SourceType == nil {
 		src := domain.TypedDigestSourceType
 		draft.SourceType = &src
 	}
+
 	empty := ""
 	if draft.SourcePath == nil {
 		draft.SourcePath = &empty
 	}
+
 	if draft.GroupIdentifier == nil {
 		draft.GroupIdentifier = &empty
 	}
+
 	if draft.Comment == nil {
 		draft.Comment = &empty
 	}
+
 	mergedMeta, err := domain.MergeDigestMetadata(draft.Metadata, &uid, draft.Author)
 	if err != nil {
 		return 0, err
 	}
+
 	draft.Metadata = &mergedMeta
+
 	var hwName *string
 	if draft.Handwriting != nil {
 		hwName = &draft.Handwriting.Name
 	}
+
 	fp := draft.MD5Hash
 	if fp == nil {
 		sum := domain.ComputeDigestFingerprint(domain.DigestFingerprintFields{
@@ -113,12 +132,16 @@ func (c *Client) Create(ctx context.Context, draft domain.DigestDraft) (domain.D
 		})
 		fp = &sum
 	}
+
 	stamp := c.clock.Now().UnixMilli()
+
 	var made madeAnswer
+
 	err = c.call(ctx, domain.PathAddDigest, methodPost, newDigestBody(draft, nil, fp, &stamp, stamp), true, nil, &made)
 	if err != nil {
 		return 0, err
 	}
+
 	return made.identifier()
 }
 
@@ -129,14 +152,17 @@ func (c *Client) Update(ctx context.Context, id domain.DigestID, draft domain.Di
 	if err := domain.ValidateDigestDraft(draft); err != nil {
 		return err
 	}
+
 	return c.exclusively(id, func() error {
 		return c.writeDigest(ctx, id, draft)
 	})
 }
 
+// writeDigest sends the draft as the new state of digest id.
 func (c *Client) writeDigest(ctx context.Context, id domain.DigestID, draft domain.DigestDraft) error {
 	pin := c.session.Pin()
 	fp := draft.MD5Hash
+
 	hashed := draft.Content != nil || draft.GroupIdentifier != nil || draft.SourceType != nil ||
 		draft.SourcePath != nil || draft.Metadata != nil || draft.Comment != nil ||
 		draft.Author != nil || draft.Handwriting != nil
@@ -145,26 +171,32 @@ func (c *Client) writeDigest(ctx context.Context, id domain.DigestID, draft doma
 		if err != nil {
 			return err
 		}
+
 		if len(existing) == 0 {
 			return &domain.NotFoundError{Code: "E0340"}
 		}
+
 		cur := existing[0]
 		if draft.Author != nil {
 			baseMeta := cur.Metadata
 			if draft.Metadata != nil {
 				baseMeta = draft.Metadata
 			}
+
 			merged, err := domain.MergeDigestMetadata(baseMeta, nil, draft.Author)
 			if err != nil {
 				return err
 			}
+
 			draft.Metadata = &merged
 		}
+
 		if fp == nil {
 			hwName := cur.HandwritingName
 			if draft.Handwriting != nil {
 				hwName = &draft.Handwriting.Name
 			}
+
 			sum := domain.ComputeDigestFingerprint(domain.DigestFingerprintFields{
 				Content:         coalesce(draft.Content, cur.Content),
 				Group:           coalesce(draft.GroupIdentifier, cur.GroupIdentifier),
@@ -177,7 +209,9 @@ func (c *Client) writeDigest(ctx context.Context, id domain.DigestID, draft doma
 			fp = &sum
 		}
 	}
+
 	stamp := c.clock.Now().UnixMilli()
+
 	return c.call(ctx, domain.PathUpdateDigest, methodPut, newDigestBody(draft, &id, fp, nil, stamp), true, pin, nil)
 }
 
@@ -188,9 +222,11 @@ func (c *Client) Delete(ctx context.Context, id domain.DigestID) error {
 	})
 }
 
+// coalesce returns preferred when it is set, and fallback otherwise.
 func coalesce[T any](preferred, fallback *T) *T {
 	if preferred != nil {
 		return preferred
 	}
+
 	return fallback
 }

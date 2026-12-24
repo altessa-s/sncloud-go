@@ -27,18 +27,22 @@ func TestFileViewsRequireSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(func() {
 		if err := c.Close(); err != nil {
 			t.Error(err)
 		}
 	})
+
 	file := filepath.Join(t.TempDir(), "synthetic.txt")
 	if err := os.WriteFile(file, []byte("synthetic"), 0600); err != nil {
 		t.Fatal(err)
 	}
+
 	f, d := c.Files(), c.Device()
 	ctx := t.Context()
 	ids := []sncloud.FileID{42}
+
 	for _, tc := range []struct {
 		name string
 		run  func() error

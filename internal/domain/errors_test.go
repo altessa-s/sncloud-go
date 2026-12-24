@@ -9,6 +9,8 @@ import (
 	"testing"
 )
 
+// TestErrorCodes pins the mapping of server error codes (padded with spaces) to error kinds, and that an unknown code
+// becomes a RejectedError carrying the server's message.
 func TestErrorCodes(t *testing.T) {
 	cases := map[Kind][]string{
 		KindSessionExpired:          {"E0712", "E0085"},
@@ -39,16 +41,22 @@ func TestErrorCodes(t *testing.T) {
 			}
 		}
 	}
+
 	err := FromEnvelope("unknown", "sentence")
+
 	var r *RejectedError
 	if !errors.Is(err, ErrRejected) || !errors.As(err, &r) || r.Message != "sentence" {
 		t.Fatal(err)
 	}
 }
+
+// TestErrorSurface pins that every error type has a message, a kind that KindOf reports and matches its sentinel with errors.Is,
+// and that a foreign error has no kind.
 func TestErrorSurface(t *testing.T) {
 	if KindHTTP != "http" {
 		t.Fatal("HTTP kind spelling changed")
 	}
+
 	for _, e := range []Error{
 		ErrNotLoggedIn,
 		&AccountLockedError{Code: "E0709"},
@@ -65,6 +73,7 @@ func TestErrorSurface(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
+
 	if KindOf(errors.New("other")) != "" {
 		t.Fatal("foreign error classified")
 	}

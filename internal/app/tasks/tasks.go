@@ -24,12 +24,14 @@ func (c *Client) InList(ctx context.Context, listID string) ([]domain.Task, erro
 	if err != nil {
 		return nil, err
 	}
+
 	filtered := make([]domain.Task, 0, len(all))
 	for _, t := range all {
 		if t.ListID != nil && *t.ListID == listID {
 			filtered = append(filtered, t)
 		}
 	}
+
 	return filtered, nil
 }
 
@@ -42,17 +44,22 @@ func (c *Client) Create(ctx context.Context, task domain.Task) (domain.Task, err
 			return domain.Task{}, err
 		}
 	}
+
 	stamp := c.clock.Now()
+
 	var ans taskCreatedAnswer
 	if err := c.call(ctx, domain.PathTask, methodPost, newTaskBody(task, stamp.UnixMilli()), true, &ans); err != nil {
 		return domain.Task{}, err
 	}
+
 	if ans.TaskID == nil || *ans.TaskID == "" {
 		return domain.Task{}, &domain.MalformedResponseError{What: "schedule/task named no task"}
 	}
+
 	created := task
 	created.ID = *ans.TaskID
 	created.Modified = &stamp
+
 	return created, nil
 }
 
@@ -63,20 +70,20 @@ func (c *Client) Update(ctx context.Context, task domain.Task) (domain.Task, err
 	if err := domain.ValidateTaskID(task.ID); err != nil {
 		return domain.Task{}, err
 	}
+
 	stamp := c.clock.Now()
 	if err := c.call(ctx, domain.PathTask, methodPut, newTaskBody(task, stamp.UnixMilli()), true, nil); err != nil {
 		return domain.Task{}, err
 	}
+
 	updated := task
 	updated.Modified = &stamp
+
 	return updated, nil
 }
 
 // Delete permanently deletes a task by identifier. The identifier is validated
 // before reaching the URL path.
 func (c *Client) Delete(ctx context.Context, id string) error {
-	if err := domain.ValidateTaskID(id); err != nil {
-		return err
-	}
-	return c.call(ctx, domain.PathTask+"/"+id, methodDelete, nil, true, nil)
+	return c.deleteAt(ctx, domain.PathTask, id)
 }

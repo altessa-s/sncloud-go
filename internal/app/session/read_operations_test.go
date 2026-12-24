@@ -19,6 +19,8 @@ import (
 	"github.com/altessa-s/sncloud-go/internal/porttest"
 )
 
+// TestMultiStepReadersRejectExternalReplacement pins that for each paged web, task and digest reader, an account B token written to the
+// store after the first page makes the reader stop with ErrNotLoggedIn, so only one request with account A's token goes out.
 func TestMultiStepReadersRejectExternalReplacement(t *testing.T) {
 	for _, operation := range []string{"list", "search", "recycle", "folder", "conversion", "task-lists", "tasks", "digests", "fingerprints", "groups", "digest-update", "group-update"} {
 		t.Run(operation, func(t *testing.T) {
@@ -30,7 +32,9 @@ func TestMultiStepReadersRejectExternalReplacement(t *testing.T) {
 			web := webfiles.New(s.channel, s, bytes, "https://synthetic.invalid", s.clock)
 			digest := digests.New(domain.Official(), s.channel, s, bytes, s.clock)
 			task := tasks.New(s.channel, s, s.clock)
+
 			var reply porttest.Step
+
 			switch operation {
 			case "list":
 				reply = porttest.OK(`"total":2,"userFileVOList":[{"id":1,"fileName":"synthetic"}]`)
@@ -53,11 +57,14 @@ func TestMultiStepReadersRejectExternalReplacement(t *testing.T) {
 			case "digest-update", "group-update":
 				reply = porttest.OK(`"summaryDOList":[{"id":1,"uniqueIdentifier":"synthetic"}]`)
 			}
+
 			tr.Steps = []porttest.Step{{Run: func(context.Context, port.Request) (port.Response, error) {
 				_ = store.Keep("account-b", domain.AccessToken)
 				return reply.Response, nil
 			}}}
+
 			var err error
+
 			switch operation {
 			case "list":
 				_, err = web.List(t.Context(), 0, "", true)
@@ -85,9 +92,11 @@ func TestMultiStepReadersRejectExternalReplacement(t *testing.T) {
 			case "group-update":
 				err = digest.UpdateGroup(t.Context(), 1, "replacement", nil)
 			}
+
 			if !errors.Is(err, domain.ErrNotLoggedIn) {
 				t.Fatalf("continued after replacement: %v", err)
 			}
+
 			calls := tr.Calls()
 			if len(calls) != 1 || calls[0].Header.Get(domain.AccessTokenHeader) != "account-a" {
 				t.Fatal("unexpected authenticated requests")

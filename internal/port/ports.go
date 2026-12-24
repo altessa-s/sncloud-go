@@ -26,6 +26,7 @@ func (h Header) Get(name string) string {
 			return v[0]
 		}
 	}
+
 	return ""
 }
 
@@ -35,6 +36,7 @@ func (h Header) Clone() Header {
 	for k, v := range h {
 		out[k] = append([]string(nil), v...)
 	}
+
 	return out
 }
 
@@ -45,6 +47,7 @@ func (h Header) Set(name, value string) {
 			delete(h, k)
 		}
 	}
+
 	h[name] = []string{value}
 }
 
@@ -176,8 +179,10 @@ func (SystemClock) Sleep(ctx context.Context, d time.Duration) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+
 	t := time.NewTimer(d)
 	defer t.Stop()
+
 	select {
 	case <-ctx.Done():
 		return ctx.Err()

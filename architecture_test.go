@@ -14,6 +14,7 @@ import (
 	"testing"
 )
 
+// module is the import path prefix that marks an import as one of this module's internal packages.
 const module = "github.com/altessa-s/sncloud-go/internal/"
 
 // Frameworks the inner layers must not reach: they are the adapters' business.
@@ -34,6 +35,7 @@ func useCase(allow ...string) rule {
 	}
 }
 
+// rule lists the internal packages a layer may import (allow) and the standard-library or module paths it must not (forbid).
 type rule struct {
 	allow  []string
 	forbid []string
@@ -66,7 +68,7 @@ var layers = map[string]rule{
 	"app/devicefiles": useCase("app/transfers"),
 	"app/tasks":       useCase(),
 	"app/digests":     useCase("app/transfers"),
-	"app/feed":        useCase(),
+	"app/feed":        useCase("app/retry"),
 	// The adapters implement ports and know nothing of the use cases.
 	"adapter/httpapi": {allow: []string{"domain", "port", "adapter/neterr"}},
 	"adapter/ws":      {allow: []string{"domain", "port", "adapter/neterr"}},
@@ -85,6 +87,7 @@ var layers = map[string]rule{
 	"clouddouble": {allow: []string{"domain", "port"}},
 }
 
+// forbidden reports whether imp equals a forbid entry or, for a module path, sits under it.
 func forbidden(forbid []string, imp string) bool {
 	// A module path forbids its packages too; a standard-library path is
 	// only itself, so net does not forbid net/url.
@@ -93,26 +96,33 @@ func forbidden(forbid []string, imp string) bool {
 	})
 }
 
+// TestLayers pins the dependency rule: each internal package imports only the internal packages and
+// outside paths its layers entry allows, so domain and port stay free of I/O and network stacks.
 func TestLayers(t *testing.T) {
 	for name, rule := range layers {
 		dir := filepath.Join("internal", filepath.FromSlash(name))
 		if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
 			continue
 		}
+
 		pkg, err := build.ImportDir(dir, 0)
 		if err != nil {
 			if _, ok := errors.AsType[*build.NoGoError](err); ok {
 				continue
 			}
+
 			t.Fatalf("%s: %v", name, err)
 		}
+
 		for _, imp := range pkg.Imports {
 			if internal, ok := strings.CutPrefix(imp, module); ok {
 				if !slices.Contains(rule.allow, internal) {
 					t.Errorf("%s imports internal/%s", name, internal)
 				}
+
 				continue
 			}
+
 			if forbidden(rule.forbid, imp) {
 				t.Errorf("%s imports %s", name, imp)
 			}
@@ -127,35 +137,44 @@ func TestFacadeSeesOnlyTheRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	allow := []string{"domain", "port", "wiring"}
 	for _, imp := range pkg.Imports {
 		if internal, ok := strings.CutPrefix(imp, module); ok && !slices.Contains(allow, internal) {
 			t.Errorf("the facade imports internal/%s", internal)
 		}
+
 		if forbidden(adapterFrameworks, imp) {
 			t.Errorf("the facade imports %s", imp)
 		}
 	}
 }
 
+// TestEveryInternalPackageHasALayer pins that every directory under internal, internal/app and internal/adapter
+// has an entry in layers, so a new package cannot skip the dependency check.
 func TestEveryInternalPackageHasALayer(t *testing.T) {
 	var dirs []string
+
 	for _, pattern := range []string{"*", "app/*", "adapter/*"} {
 		found, err := filepath.Glob(filepath.Join("internal", filepath.FromSlash(pattern)))
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		dirs = append(dirs, found...)
 	}
+
 	for _, dir := range dirs {
 		info, err := os.Stat(dir)
 		if err != nil || !info.IsDir() {
 			continue
 		}
+
 		name := filepath.ToSlash(strings.TrimPrefix(dir, "internal"+string(filepath.Separator)))
 		if name == "app" || name == "adapter" {
 			continue
 		}
+
 		if _, ok := layers[name]; !ok {
 			t.Errorf("%s has no rule in layers", dir)
 		}

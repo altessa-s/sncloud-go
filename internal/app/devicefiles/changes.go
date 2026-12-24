@@ -16,19 +16,23 @@ func (c *Client) CreateFolder(ctx context.Context, path string, autorename bool)
 	if err != nil {
 		return domain.DeviceEntry{}, err
 	}
+
 	body := struct {
 		byPath
 		Autorename bool `json:"autorename"`
 	}{byPath{device{name}, "/" + domain.DevicePath(path)}, autorename}
+
 	var out struct {
 		Entry *domain.DeviceEntry `json:"metadata"`
 	}
 	if err = c.call(ctx, "file/2/files/create_folder_v2", body, true, nil, &out); err != nil {
 		return domain.DeviceEntry{}, err
 	}
+
 	if out.Entry == nil {
 		return domain.DeviceEntry{}, &domain.MalformedResponseError{What: "create_folder_v2 named no folder"}
 	}
+
 	return *out.Entry, nil
 }
 
@@ -39,6 +43,7 @@ func (c *Client) Delete(ctx context.Context, id domain.FileID) error {
 	if err != nil {
 		return err
 	}
+
 	return c.call(ctx, "file/3/files/delete_folder_v3", byID{device{name}, id}, true, nil, nil)
 }
 
@@ -58,12 +63,16 @@ func (c *Client) relocate(ctx context.Context, endpoint string, id domain.FileID
 	if err != nil {
 		return nil, err
 	}
+
 	body := struct {
 		byID
 		Path       string `json:"to_path"`
 		Autorename bool   `json:"autorename"`
 	}{byID{device{name}, id}, "/" + domain.DevicePath(path), autorename}
+
 	var out found
+
 	err = c.call(ctx, endpoint, body, true, nil, &out)
+
 	return out.Entry, err
 }

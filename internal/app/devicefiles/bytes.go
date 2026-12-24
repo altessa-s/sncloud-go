@@ -20,6 +20,7 @@ func (c *Client) Download(ctx context.Context, id domain.FileID, span *transfers
 	if err != nil {
 		return "", err
 	}
+
 	var out struct {
 		URL  string            `json:"url"`
 		Hash string            `json:"content_hash"`
@@ -28,10 +29,12 @@ func (c *Client) Download(ctx context.Context, id domain.FileID, span *transfers
 	if err = c.call(ctx, "file/3/files/download_v3", byID{device{name}, id}, false, c.session.Pin(), &out); err != nil {
 		return "", err
 	}
+
 	limit := transfers.DownloadLimit
 	if out.Size != nil {
 		limit = int64(*out.Size)
 	}
+
 	return c.bytes.Fetch(ctx, transfers.ServedFrom(out.URL, c.host), limit, out.Hash, span, p)
 }
 
@@ -39,52 +42,51 @@ func (c *Client) Download(ctx context.Context, id domain.FileID, span *transfers
 func (c *Client) Upload(ctx context.Context, file, path string, p port.Progress) (domain.DeviceEntry, error) {
 	destination := domain.DevicePath(path)
 	parts := strings.Split(destination, "/")
+
 	filename := parts[len(parts)-1]
 	if filename == "" {
 		return domain.DeviceEntry{}, &domain.MalformedResponseError{What: "upload needs a file name"}
 	}
+
 	folder := strings.Join(parts[:len(parts)-1], "/")
 	if folder != "" {
 		folder += "/"
 	}
+
 	o, err := transfers.Measure(file, filename)
 	if err != nil {
 		return domain.DeviceEntry{}, err
 	}
+
 	name, err := c.equipment()
 	if err != nil {
 		return domain.DeviceEntry{}, err
 	}
-	// Apply, storage signing and finish must belong to one login, even if
-	// another goroutine logs out or switches accounts during the byte transfer.
-	pin := c.session.Pin()
+
 	apply := struct {
 		byPath
 		Name string `json:"fileName"`
 		Size int64  `json:"size"`
 	}{byPath{device{name}, folder}, o.Name, o.Size}
-	var slot transfers.UploadSlot
-	if err = c.call(ctx, "file/3/files/upload/apply", apply, false, pin, &slot); err != nil {
-		return domain.DeviceEntry{}, err
+	finish := func(stored string) any {
+		return struct {
+			byPath
+			Name  string `json:"fileName"`
+			Hash  string `json:"content_hash"`
+			Inner string `json:"innerName"`
+			Size  int64  `json:"size"`
+		}{byPath{device{name}, folder}, o.Name, o.MD5, stored, o.Size}
 	}
-	_, err = c.session.AccessToken(pin)
-	if err != nil {
-		return domain.DeviceEntry{}, err
-	}
-	stored, err := c.bytes.Send(ctx, o, slot, transfers.NewSigner(c.channel, c.session, slot.FileServer, pin),
-		&transfers.FormServer{Host: c.host, Token: func() (string, error) { return c.session.AccessToken(pin) }}, p)
-	if err != nil {
-		return domain.DeviceEntry{}, err
-	}
-	finish := struct {
-		byPath
-		Name  string `json:"fileName"`
-		Hash  string `json:"content_hash"`
-		Inner string `json:"innerName"`
-		Size  int64  `json:"size"`
-	}{byPath{device{name}, folder}, o.Name, o.MD5, stored, o.Size}
+
 	var out domain.DeviceEntry
-	err = c.call(ctx, "file/2/files/upload/finish", finish, true, pin, &out)
+
+	err = c.bytes.Upload(ctx, c.channel, c.session, c.host, o, transfers.UploadCalls{
+		ApplyPath:  "file/3/files/upload/apply",
+		Apply:      apply,
+		FinishPath: "file/2/files/upload/finish",
+		Finish:     finish,
+	}, &out, p)
+
 	return out, err
 }
 
@@ -95,5 +97,6 @@ func (c *Client) UploadBytes(ctx context.Context, data []byte, path string) (dom
 		return domain.DeviceEntry{}, err
 	}
 	defer func() { _ = os.Remove(file) }() // Best-effort scratch cleanup cannot change the transfer result.
+
 	return c.Upload(ctx, file, path, nil)
 }

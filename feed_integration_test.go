@@ -21,6 +21,8 @@ import (
 	sncloud "github.com/altessa-s/sncloud-go"
 )
 
+// TestFeedBothCloudFlavors pins that a watcher receives announcements for task, digest and file changes made by another client
+// (and none for its own), and that a revoked token ends Watch with ErrSessionExpired, for both cloud flavors.
 func TestFeedBothCloudFlavors(t *testing.T) {
 	for _, flavor := range []clouddouble.Flavor{clouddouble.Official, clouddouble.Private} {
 		t.Run(string(flavor), func(t *testing.T) {
@@ -39,13 +41,16 @@ func TestFeedBothCloudFlavors(t *testing.T) {
 				change sncloud.Change
 				err    error
 			}
+
 			events := make(chan feedResult, 16)
+
 			feedCtx, stopFeed := context.WithCancel(ctx)
 			defer stopFeed()
 
 			go func() {
 				for ch, err := range watcherClient.Feed().Changes(feedCtx) {
 					events <- feedResult{change: ch, err: err}
+
 					if err != nil {
 						return
 					}
@@ -64,28 +69,34 @@ func TestFeedBothCloudFlavors(t *testing.T) {
 			if err != nil {
 				t.Fatalf("watcher CreateList: %v", err)
 			}
+
 			if err := watcherClient.Tasks().DeleteList(ctx, selfList.ID); err != nil {
 				t.Fatalf("watcher DeleteList: %v", err)
 			}
 
 			var delivered []sncloud.Change
+
 			readNextType := func(want sncloud.ChangeType) sncloud.Change {
 				t.Helper()
+
 				select {
 				case clock.ticks <- struct{}{}:
 				case <-ctx.Done():
-					t.Fatal(ctx.Err())
+					t.Fatalf("waiting to release a heartbeat for %v: %v", want, ctx.Err())
 				}
+
 				for {
 					var ev feedResult
 					select {
 					case ev = <-events:
 					case <-ctx.Done():
-						t.Fatal(ctx.Err())
+						t.Fatalf("waiting for %v: %v; delivered before it: %+v", want, ctx.Err(), delivered)
 					}
+
 					if ev.err != nil {
 						t.Fatal(ev.err)
 					}
+
 					for _, tc := range ev.change.Tasks {
 						if tc.ListID != nil && *tc.ListID == selfList.ID {
 							t.Fatalf("self-originated list echoed: %+v", ev.change)
@@ -97,22 +108,26 @@ func TestFeedBothCloudFlavors(t *testing.T) {
 					// TestReadsAndAcknowledgesAnnouncementsAndHandlesRefusals in internal/app/feed
 					// checks exact output cardinality against a controlled sequence of frames.
 					duplicate := false
+
 					for _, previous := range delivered {
 						if reflect.DeepEqual(previous, ev.change) {
 							duplicate = true
 							break
 						}
 					}
+
 					if duplicate {
 						continue
 					}
+
 					if ev.change.Type != want {
 						t.Fatalf("want %v, got %+v", want, ev.change)
 					}
+
 					delivered = append(delivered, ev.change)
+
 					return ev.change
 				}
-
 			}
 
 			// 3. Cross-device task, digest and file announcements arrive in order.
@@ -120,6 +135,7 @@ func TestFeedBothCloudFlavors(t *testing.T) {
 			if err != nil {
 				t.Fatalf("actor CreateList: %v", err)
 			}
+
 			taskCh := readNextType(sncloud.ChangeTasks)
 			if len(taskCh.Tasks) != 1 || taskCh.Tasks[0].ListID == nil || *taskCh.Tasks[0].ListID != workList.ID {
 				t.Fatalf("expected actor task announcement %q, got %+v", workList.ID, taskCh)
@@ -129,6 +145,7 @@ func TestFeedBothCloudFlavors(t *testing.T) {
 			if err != nil || groupID == 0 {
 				t.Fatalf("actor CreateGroup = (%v, %v)", groupID, err)
 			}
+
 			digestCh := readNextType(sncloud.ChangeDigests)
 			if len(digestCh.Digests) != 1 || digestCh.Digests[0].Item != sncloud.DigestItemGroup {
 				t.Fatalf("expected actor digest announcement, got %+v", digestCh)
@@ -141,10 +158,12 @@ func TestFeedBothCloudFlavors(t *testing.T) {
 				"originalName": "Note.note",
 				"md5":          "ABCDEF0123456789ABCDEF0123456789",
 			})
+
 			fileCh := readNextType(sncloud.ChangeFiles)
 			if len(fileCh.Files) != 1 || fileCh.Files[0].Kind != sncloud.ChangeFileAdded {
 				t.Fatalf("file announcement = %+v", fileCh)
 			}
+
 			stopFeed()
 
 			// 4. Socket.IO 403 token refusal surfaces ErrSessionExpired on Watch
@@ -153,6 +172,7 @@ func TestFeedBothCloudFlavors(t *testing.T) {
 			if err := badStore.Keep("revoked-token", sncloud.AccessToken); err != nil {
 				t.Fatal(err)
 			}
+
 			badClient, err := sncloud.New(
 				badStore,
 				sncloud.WithEndpoints(cloud.Endpoints()),
@@ -164,14 +184,17 @@ func TestFeedBothCloudFlavors(t *testing.T) {
 			defer badClient.Close()
 
 			var feedErr error
+
 			for _, ferr := range badClient.Feed().Watch(ctx) {
 				if ferr != nil {
 					feedErr = ferr
 				}
 			}
+
 			if !errors.Is(feedErr, sncloud.ErrSessionExpired) {
 				t.Fatalf("revoked token Watch = %v, want ErrSessionExpired", feedErr)
 			}
+
 			if loggedIn, _ := badClient.IsLoggedIn(); loggedIn {
 				t.Fatal("session remained logged in after Socket.IO 403 token refusal")
 			}
@@ -182,7 +205,10 @@ func TestFeedBothCloudFlavors(t *testing.T) {
 // feedStepClock releases one heartbeat after each completed mutation.
 type feedStepClock struct{ ticks chan struct{} }
 
+// Now returns the system time.
 func (feedStepClock) Now() time.Time { return port.SystemClock{}.Now() }
+
+// Sleep blocks until the test sends a tick or the context ends, so reconnect waits are driven by the test.
 func (c feedStepClock) Sleep(ctx context.Context, _ time.Duration) error {
 	select {
 	case <-c.ticks:

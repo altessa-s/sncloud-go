@@ -34,6 +34,7 @@ func New(e domain.Endpoints, t port.RoundTripper, c port.Clock, p domain.RetryPo
 func (c *Channel) Epoch() uint64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
 	return c.epoch
 }
 
@@ -41,9 +42,11 @@ func (c *Channel) Epoch() uint64 {
 func (c *Channel) Forget() uint64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
 	c.epoch++
 	c.cookies = make(map[string]string)
 	c.xsrf = ""
 	c.fetching = nil
+
 	return c.epoch
 }
